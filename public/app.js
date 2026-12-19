@@ -689,7 +689,7 @@
     const dig = t.replace(/\D/g, '');
     if (dig.length >= 8) return { acao: 'proxy', alias: 'cep', path: '/ws/' + dig.slice(0, 8) + '/json/', legenda: '' };
     const estados = { bahia:'BA', 'sao paulo':'SP', 'rio de janeiro':'RJ', 'minas gerais':'MG', parana:'PR', 'rio grande do sul':'RS', pernambuco:'PE', ceara:'CE', para:'PA', 'santa catarina':'SC', goias:'GO', maranhao:'MA', paraiba:'PB', amazonas:'AM', 'espirito santo':'ES', 'mato grosso':'MT', 'rio grande do norte':'RN', alagoas:'AL', piaui:'PI', 'distrito federal':'DF', 'mato grosso do sul':'MS', sergipe:'SE', rondonia:'RO', tocantins:'TO', acre:'AC', amapa:'AP', roraima:'RR' };
-    let resto = norm(texto).replace(/.*cep/, '').replace(/\b(de|da|do|qual|e|o)\b/g, ' ').trim();
+    let resto = norm(texto).replace(/[^a-z0-9 ]/g, ' ').replace(/.*cep/, '').replace(/\b(de|da|do|qual|e|o)\b/g, ' ').trim();
     let uf = '';
     for (const [nome, sigla] of Object.entries(estados)) if (resto.endsWith(nome)) { uf = sigla; resto = resto.slice(0, -nome.length).trim(); break; }
     const mUf = resto.match(/\b([a-z]{2})$/); if (!uf && mUf) { uf = mUf[1].toUpperCase(); resto = resto.slice(0, -2).trim(); }
