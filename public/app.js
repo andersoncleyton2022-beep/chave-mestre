@@ -530,6 +530,7 @@
       + '- Use "method":"POST" e "body":{...} só se a descrição pedir.\n'
       + '- Se faltar um dado (ex.: latitude/longitude de uma cidade), consulte antes outra API que forneça (geocodificação/mapas) ou use seu conhecimento aproximado.\n'
       + '- Fotos, áudios e vídeos devolvidos pelas APIs aparecem sozinhos no chat: NÃO escreva links de mídia; apenas comente. Em "legenda" coloque uma frase curta e simpática para acompanhar a mídia.\n'
+      + '- REGRA DE OURO: NUNCA invente URL, link ou imagem markdown (nada de placekitten, unsplash ou qualquer endereço da sua cabeça). Pediu foto, áudio, vídeo ou dado que uma API cadastrada cobre? Sua resposta é SÓ o JSON da ação, sem texto. Ex.: "foto de gato" -> {"acao":"proxy","alias":"gato","path":"/images/search","legenda":"Aqui está um gatinho pra você! 🐱"}\n'
       + '- Ao receber [Resultado ...], responda com os dados REAIS, formatados: **título** na primeira linha e uma lista curta com o essencial. Nunca invente o que não está no resultado. Se deu erro, explique em uma frase ou tente outro caminho.\n'
       + '- Se a pergunta não precisa de API (conversa, explicação), responda direto, sem JSON.\n'
       + (temImagem ? '- Para CRIAR uma imagem nova que as APIs não têm (ex.: "desenhe um dragão azul"), responda só com {"acao":"imagem","prompt":"descrição detalhada em inglês"}. Para foto de algo que uma API de fotos cobre, use a API.\n' : '- Não há gerador de imagens: não use "acao":"imagem".\n')
@@ -656,9 +657,11 @@
       observacao: `[Resultado ${item.alias} — status ${r.status}${r.ok ? '' : ' (ERRO)'}${midias.length ? '; ' + midias.length + ' mídia(s) já exibida(s) ao usuário' : ''}] ${dados}`,
     };
   }
-  function montarPrompt(cena, ultimo) {
+  function montarPrompt(cena, ultimo, sys) {
     const hist = msgs.slice(-9).map((m) => (m.r === 'u' ? 'Usuário: ' : 'Assistente: ') + m.t.slice(0, 600) + (m.m && m.m.length ? ` [mostrou ${m.m.length} mídia(s)]` : '')).join('\n');
-    return hist + '\n' + cena.join('\n') + (ultimo ? '\n[Instrução] Responda agora ao usuário com o que já tem, sem JSON.' : '') + '\nAssistente:';
+    // As instruções vão TAMBÉM no prompt: provedores como o Bionic têm persona
+    // própria na chave e podem ignorar o campo system da chamada.
+    return '[INSTRUÇÕES DO PAINEL — siga à risca]\n' + sys + '\n\n[CONVERSA]\n' + hist + '\n' + cena.join('\n') + (ultimo ? '\n[Instrução] Responda agora ao usuário com o que já tem, sem JSON.' : '') + '\nAssistente:';
   }
   async function responder(ind) {
     let reg = []; try { reg = await carregarRegistro(); } catch { /* conversa normal sem APIs */ }
@@ -669,7 +672,7 @@
     for (let passo = 0; passo <= CHAT.passos; passo++) {
       const ultimo = passo === CHAT.passos;
       ind.set(passo ? 'Analisando o resultado…' : 'Pensando…');
-      const body = { prompt: montarPrompt(cena, ultimo), system: sys, max_tokens: 900, temperature: 0.3 };
+      const body = { prompt: montarPrompt(cena, ultimo, sys), system: sys, max_tokens: 900, temperature: 0.3 };
       if (prov) body.provider = prov;
       const r = await api('/v1/ai', { method: 'POST', body });
       const acao = ultimo ? null : extrairAcao(r.text);
