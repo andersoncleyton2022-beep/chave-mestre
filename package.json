@@ -1,18 +1,19 @@
 {
-  "name": "cloudterm",
-  "version": "2.0.0",
-  "description": "Terminal real na nuvem — WebSocket + node-pty",
+  "name": "chave-mestra",
+  "version": "1.0.0",
+  "description": "Gateway central de APIs, IAs e URLs com uma única Chave Mestra",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js",
-    "build": "npm rebuild"
+    "start": "node server.js"
   },
   "engines": {
     "node": ">=18"
   },
   "dependencies": {
-    "express": "^4.19.2",
-    "node-pty": "^1.0.0",
-    "ws": "^8.17.0"
-  }
+    "express": "^4.19.2"
+  },
+  "optionalDependencies": {
+    "mongodb": "^6.8.0"
+  },
+  "license": "MIT"
 }

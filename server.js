@@ -1,95 +1,83 @@
-const express = require('express');
-const http = require('http');
-const { WebSocketServer } = require('ws');
-const pty = require('node-pty');
+'use strict';
+// CHAVE MESTRA — gateway central de APIs, IAs e URLs.
 const path = require('path');
-const os = require('os');
+const express = require('express');
+const cfg = require('./lib/config');
+
+if (!cfg.MASTER_KEY || cfg.MASTER_KEY.length < 16) {
+  console.error('ERRO: defina a variável MASTER_KEY com pelo menos 16 caracteres (veja o README).');
+  process.exit(1);
+}
+
+const store = require('./lib/store');
+const { ApiError } = require('./lib/errors');
+const { requireApi, requireMaster } = require('./middleware/auth');
+const rateLimit = require('./middleware/ratelimit');
 
 const app = express();
-const server = http.createServer(app);
-const wss = new WebSocketServer({ server });
+app.set('trust proxy', 1); // o Render fica na frente do app
+app.disable('x-powered-by');
 
-const PORT = process.env.PORT || 3000;
-
-// Força bash interativo — resolve tela preta no Render
-const SHELL = 'bash';
-const SHELL_ARGS = ['--login', '-i'];
-
-app.use(express.static(path.join(__dirname, 'public')));
-app.get('/health', (_, res) => res.send('OK'));
-
-wss.on('connection', (ws) => {
-  console.log('[+] Nova conexão WebSocket');
-
-  const term = pty.spawn(SHELL, SHELL_ARGS, {
-    name: 'xterm-256color',
-    cols: 80,
-    rows: 24,
-    cwd: process.env.HOME || '/root',
-    env: {
-      ...process.env,
-      TERM: 'xterm-256color',
-      COLORTERM: 'truecolor',
-      LANG: 'en_US.UTF-8',
-      SHELL: '/bin/bash',
-      // Garante que o bash mostre o prompt
-      PS1: '\\u@cloudterm:\\w\\$ ',
-      FORCE_COLOR: '1',
-    },
-  });
-
-  console.log(`[+] PTY criado — PID: ${term.pid}`);
-
-  // Força o bash a exibir o prompt logo ao conectar
-  setTimeout(() => {
-    if (ws.readyState === ws.OPEN) {
-      term.write('\n');
-    }
-  }, 300);
-
-  // Terminal → Browser
-  term.onData((data) => {
-    if (ws.readyState === ws.OPEN) {
-      ws.send(JSON.stringify({ type: 'output', data }));
-    }
-  });
-
-  term.onExit(({ exitCode }) => {
-    console.log(`[-] PTY encerrado — código: ${exitCode}`);
-    if (ws.readyState === ws.OPEN) {
-      ws.send(JSON.stringify({ type: 'exit', code: exitCode }));
-      ws.close();
-    }
-  });
-
-  // Browser → Terminal
-  ws.on('message', (raw) => {
-    try {
-      const msg = JSON.parse(raw);
-      if (msg.type === 'input') {
-        term.write(msg.data);
-      } else if (msg.type === 'resize') {
-        term.resize(
-          Math.max(2, Math.min(msg.cols, 300)),
-          Math.max(2, Math.min(msg.rows, 200))
-        );
-      }
-    } catch (e) {
-      console.error('Mensagem inválida:', e.message);
-    }
-  });
-
-  ws.on('close', () => {
-    console.log('[-] WebSocket fechado — matando PTY');
-    try { term.kill(); } catch (_) {}
-  });
-
-  ws.on('error', (err) => {
-    console.error('WebSocket erro:', err.message);
-    try { term.kill(); } catch (_) {}
-  });
+// Cabeçalhos de segurança do painel
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'");
+  next();
 });
 
-server.listen(PORT, () => {
-  console.log(`⚡ Servidor rodando em http://localhost:${PORT}`);
+// CORS: só para /v1 (o painel usa o mesmo domínio e não precisa disso)
+function cors(req, res, next) {
+  const origin = req.headers.origin;
+  const any = cfg.CORS_ORIGINS.includes('*');
+  if (origin && (any || cfg.CORS_ORIGINS.includes(origin))) {
+    res.setHeader('Access-Control-Allow-Origin', any ? '*' : origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-master-key');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Max-Age', '600');
+  }
+  if (req.method === 'OPTIONS') return res.status(204).end();
+  next();
+}
+
+// Para o UptimeRobot manter o serviço acordado (GET e HEAD)
+app.get('/health', (req, res) => res.json({ status: 'ok' }));
+
+app.use('/v1', cors, rateLimit(), requireApi, express.json({ limit: cfg.BODY_LIMIT }), require('./routes/v1'));
+app.use('/admin', rateLimit(), requireMaster, express.json({ limit: cfg.ADMIN_BODY_LIMIT }), require('./routes/admin'));
+
+app.use(express.static(path.join(__dirname, 'public'), { maxAge: '5m' }));
+
+app.use((req, res) => {
+  res.status(404).json({ ok: false, erro: 'Rota não encontrada.', codigo: 'nao_encontrado' });
 });
+
+// Todos os erros saem em JSON claro, em português
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  if (err instanceof ApiError) {
+    return res.status(err.status).json({ ok: false, erro: err.message, codigo: err.codigo, ...(err.detalhes ? { detalhes: err.detalhes } : {}) });
+  }
+  if (err && err.type === 'entity.too.large') return res.status(413).json({ ok: false, erro: 'Corpo do pedido grande demais.', codigo: 'corpo_grande' });
+  if (err && (err.type === 'entity.parse.failed' || (err instanceof SyntaxError && err.status === 400))) return res.status(400).json({ ok: false, erro: 'JSON inválido no corpo do pedido.', codigo: 'json_invalido' });
+  console.error('[erro]', err && err.message);
+  res.status(500).json({ ok: false, erro: 'Erro interno do servidor.', codigo: 'erro_interno' });
+});
+
+process.on('unhandledRejection', (e) => console.error('[promessa rejeitada]', e && e.message));
+
+store.init().then(() => {
+  const s = store.stats();
+  app.listen(cfg.PORT, () => {
+    console.log(`Chave Mestra no ar na porta ${cfg.PORT} | itens: ${s.total} | persistência: ${s.modo}`);
+    s.avisos.forEach((a) => console.warn('AVISO:', a));
+  });
+}).catch((e) => {
+  console.error('Falha ao iniciar:', e && e.message);
+  process.exit(1);
+});
+
+module.exports = app;

@@ -1,0 +1,101 @@
+'use strict';
+// Rotas que os seus outros projetos chamam (sempre com a Chave Mestra ou uma chave-filha).
+const express = require('express');
+const store = require('../lib/store');
+const providers = require('../lib/providers');
+const { safeFetch, isTextual, tryJson } = require('../lib/http');
+const { applyAuth, publicItem } = require('../lib/items');
+const { reqString, optString, optNumber, optInt } = require('../lib/validate');
+const { ApiError } = require('../lib/errors');
+
+const router = express.Router();
+const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+// POST /v1/ai  { prompt, provider?, model?, system?, temperature?, max_tokens? }
+router.post('/ai', wrap(async (req, res) => {
+  const b = req.body || {};
+  const r = await providers.generateText(optString(b.provider, 'provider', 100), {
+    prompt: reqString(b.prompt, 'prompt'),
+    system: optString(b.system, 'system'),
+    model: optString(b.model, 'model', 200),
+    temperature: optNumber(b.temperature, 0, 2, 'temperature'),
+    max_tokens: optInt(b.max_tokens, 1, 64000, 'max_tokens'),
+  });
+  res.json({ ok: true, ...r });
+}));
+
+// POST /v1/image  { prompt, provider?, size?, model? }
+router.post('/image', wrap(async (req, res) => {
+  const b = req.body || {};
+  const size = optString(b.size, 'size', 20);
+  if (size && !/^\d{2,5}x\d{2,5}$/.test(size)) throw new ApiError(400, 'O campo "size" precisa ser como 1024x1024.', 'campo_invalido');
+  const r = await providers.generateImage(optString(b.provider, 'provider', 100), {
+    prompt: reqString(b.prompt, 'prompt', 4000),
+    size,
+    model: optString(b.model, 'model', 200),
+  });
+  res.json({ ok: true, ...r });
+}));
+
+const BLOCKED_HEADERS = /^(host|content-length|connection|transfer-encoding|cookie|x-master-key)$/i;
+const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
+
+// POST /v1/proxy  { alias, path?, method?, body?, headers?, query? }
+router.post('/proxy', wrap(async (req, res) => {
+  const b = req.body || {};
+  const alias = reqString(b.alias, 'alias', 100).toLowerCase();
+  const item = store.get(alias);
+  if (!item || item.enabled === false) throw new ApiError(404, `Alias "${alias}" não encontrado ou desativado. Veja GET /v1/registry.`, 'alias_nao_encontrado');
+  if (item.baseUrl.includes('{prompt}')) throw new ApiError(400, 'Esse item é um modelo de imagem; use POST /v1/image.', 'use_image');
+
+  const method = String(b.method || (b.body !== undefined ? 'POST' : 'GET')).toUpperCase();
+  if (!METHODS.includes(method)) throw new ApiError(400, `Método inválido. Use: ${METHODS.join(', ')}.`, 'campo_invalido');
+
+  // Monta a URL só a partir do item cadastrado (nada de URL livre de quem chama).
+  const base = item.baseUrl.replace(/\/+$/, '');
+  let p = optString(b.path, 'path', 2000) || '';
+  if (p && !p.startsWith('/')) p = '/' + p;
+  if (p.startsWith('//') || p.includes('\\') || p.includes('@') || /(^|\/)\.\.(\/|$)/.test(p)) throw new ApiError(400, 'Caminho (path) inválido.', 'campo_invalido');
+  const url = new URL(base + p);
+  if (url.origin !== new URL(base).origin) throw new ApiError(400, 'Caminho (path) inválido.', 'campo_invalido');
+  if (b.query && typeof b.query === 'object') {
+    for (const [k, v] of Object.entries(b.query)) {
+      if (v === null || v === undefined) continue;
+      if (['string', 'number', 'boolean'].includes(typeof v)) url.searchParams.set(k, String(v));
+    }
+  }
+
+  const headers = { Accept: 'application/json, */*;q=0.5' };
+  if (b.headers && typeof b.headers === 'object') {
+    for (const [k, v] of Object.entries(b.headers)) {
+      if (typeof v === 'string' && /^[A-Za-z0-9_-]+$/.test(k) && !BLOCKED_HEADERS.test(k)) headers[k] = v;
+    }
+  }
+  let body;
+  if (b.body !== undefined && method !== 'GET') {
+    if (typeof b.body === 'string') body = b.body;
+    else { body = JSON.stringify(b.body); if (!Object.keys(headers).some((k) => k.toLowerCase() === 'content-type')) headers['Content-Type'] = 'application/json'; }
+  }
+
+  const a = applyAuth(item, url.toString(), headers); // a chave real entra aqui, no servidor
+  const r = await safeFetch(a.url, { method, headers: a.headers, body });
+  const out = { ok: r.ok, status: r.status, ms: r.ms, contentType: r.contentType };
+  if (r.truncated) out.truncado = true;
+  if (isTextual(r.contentType)) {
+    const text = r.buf.toString('utf8');
+    const json = tryJson(r.contentType, text);
+    out.body = json !== undefined ? json : text;
+  } else out.bodyBase64 = r.buf.toString('base64');
+  res.json(out);
+}));
+
+// GET /v1/registry — lista os itens, sem nunca mostrar chaves
+router.get('/registry', (req, res) => {
+  const itens = store.all().filter((i) => i.enabled !== false).map((i) => {
+    const p = publicItem(i);
+    return { alias: p.alias, tipo: p.type, formato: p.format, url: p.baseUrl, grupo: p.group || undefined, modelo: p.model || undefined, descricao: p.description, chave: p.keyHint || null };
+  });
+  res.json({ ok: true, total: itens.length, itens });
+});
+
+module.exports = router;

@@ -1,12 +1,12 @@
+# Opcional: "Blueprint" do Render. Se preferir, crie o serviço manualmente (veja o README).
 services:
   - type: web
-    name: cloudterm
-    env: node
-    buildCommand: npm install && npm rebuild
-    startCommand: node server.js
+    name: chave-mestra
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
     healthCheckPath: /health
     envVars:
-      - key: NODE_ENV
-        value: production
-      - key: PORT
-        value: 3000
+      - key: MASTER_KEY
+        sync: false

@@ -1,0 +1,138 @@
+'use strict';
+// Rotas do painel (só a Chave Mestra entra aqui).
+const express = require('express');
+const store = require('../lib/store');
+const { detect, testItem } = require('../lib/detect');
+const { sanitizeItem, publicItem, normalizeAlias } = require('../lib/items');
+const { optString } = require('../lib/validate');
+const { ApiError } = require('../lib/errors');
+
+const router = express.Router();
+const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+async function mapLimit(arr, limit, fn) {
+  const out = new Array(arr.length);
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, arr.length) }, async () => {
+    while (i < arr.length) { const idx = i++; out[idx] = await fn(arr[idx], idx); }
+  }));
+  return out;
+}
+
+function uniqueAlias(base) {
+  let a = normalizeAlias(base) || 'item';
+  if (a.startsWith('env-')) a = a.slice(4) || 'item';
+  let n = 2;
+  const root = a;
+  while (store.get(a)) a = `${root}-${n++}`;
+  return a;
+}
+
+router.get('/ping', (req, res) => res.json({ ok: true }));
+router.get('/stats', (req, res) => res.json({ ok: true, ...store.stats() }));
+
+router.get('/items', (req, res) => {
+  const q = String(req.query.q || '').toLowerCase();
+  let list = store.all();
+  if (q) list = list.filter((i) => [i.alias, i.group, i.description, i.baseUrl, i.type, i.format].join(' ').toLowerCase().includes(q));
+  list.sort((a, b) => a.alias.localeCompare(b.alias));
+  const off = Math.max(0, parseInt(req.query.offset, 10) || 0);
+  const lim = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 50));
+  res.json({ ok: true, total: list.length, itens: list.slice(off, off + lim).map(publicItem) });
+});
+
+router.get('/items/:alias', (req, res) => {
+  const it = store.get(normalizeAlias(req.params.alias));
+  if (!it) throw new ApiError(404, 'Item não encontrado.', 'nao_encontrado');
+  res.json({ ok: true, item: publicItem(it) });
+});
+
+// Cria ou edita. Se a chave vier vazia numa edição, a chave antiga é mantida.
+router.put('/items/:alias', wrap(async (req, res) => {
+  const alias = normalizeAlias(req.params.alias);
+  if (store.get(alias) && !store.getEditable(alias)) throw new ApiError(409, 'Esse item vem das variáveis de ambiente e só pode ser mudado no Render.', 'somente_leitura');
+  const item = sanitizeItem({ ...req.body, alias }, store.getEditable(alias));
+  await store.upsert(item);
+  res.json({ ok: true, item: publicItem(item) });
+}));
+
+router.delete('/items/:alias', wrap(async (req, res) => {
+  const alias = normalizeAlias(req.params.alias);
+  if (store.get(alias) && !store.getEditable(alias)) throw new ApiError(409, 'Esse item vem das variáveis de ambiente e só pode ser removido no Render.', 'somente_leitura');
+  if (!(await store.remove(alias))) throw new ApiError(404, 'Item não encontrado.', 'nao_encontrado');
+  res.json({ ok: true });
+}));
+
+router.post('/test/:alias', wrap(async (req, res) => {
+  const it = store.get(normalizeAlias(req.params.alias));
+  if (!it) throw new ApiError(404, 'Item não encontrado.', 'nao_encontrado');
+  res.json({ ok: true, ...(await testItem(it)) });
+}));
+
+// Analisa uma URL/chave e (se pedido) já cadastra.
+async function analisarESalvar({ url, apiKey, hint, alias, group, description }, salvar) {
+  const r = await detect({ url, apiKey, hint, alias, group, description });
+  const key = r._key;
+  delete r._key;
+  r.salvo = false;
+  if (salvar && r.ok && r.sugestao) {
+    const dup = store.findDuplicate(r.sugestao.baseUrl, key);
+    if (dup) {
+      r.salvo = false;
+      r.duplicado = dup.alias;
+      r.nota = `Já existe um item igual: "${dup.alias}".`;
+      return r;
+    }
+    const item = sanitizeItem({ ...r.sugestao, apiKey: key, alias: uniqueAlias(r.sugestao.alias), enabled: true });
+    await store.upsert(item);
+    r.salvo = true;
+    r.item = publicItem(item);
+  }
+  return r;
+}
+
+router.post('/detect', wrap(async (req, res) => {
+  const b = req.body || {};
+  const r = await analisarESalvar({
+    url: b.url, apiKey: b.apiKey, hint: b.hint, alias: b.alias, group: b.group, description: optString(b.description, 'description', 300),
+  }, b.salvar !== false);
+  res.json({ ...r, ok: r.ok });
+}));
+
+// Cadastro em massa: uma linha por item, "URL CHAVE" (em qualquer ordem). Linhas começando com # são ignoradas.
+router.post('/bulk', wrap(async (req, res) => {
+  const b = req.body || {};
+  const linhas = String(b.texto || '').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+  if (!linhas.length) throw new ApiError(400, 'Nenhuma linha para processar.', 'campo_invalido');
+  if (linhas.length > 20) throw new ApiError(400, 'Envie no máximo 20 linhas por vez (o painel faz isso sozinho).', 'campo_invalido');
+  const results = await mapLimit(linhas, 3, async (linha) => {
+    const toks = linha.split(/[\s|]+/).filter(Boolean);
+    const url = toks.find((t) => /^https?:\/\//i.test(t));
+    const key = toks.find((t) => t !== url) || '';
+    const mostra = url ? url.replace(/([?&][^=&#]*(?:key|token|secret|appid)[^=&#]*=)[^&#]*/gi, '$1***').slice(0, 120) : linha.slice(0, 40) + '…';
+    if (!url) return { linha: mostra, ok: false, motivo: 'Linha sem URL (precisa começar com http:// ou https://).' };
+    try {
+      const r = await analisarESalvar({ url, apiKey: key, hint: b.hint, group: b.grupo }, true);
+      return { linha: mostra, ok: r.ok, salvo: r.salvo, alias: r.item && r.item.alias, duplicado: r.duplicado, tipo: r.tipo, motivo: r.motivo || r.nota };
+    } catch (e) { return { linha: mostra, ok: false, motivo: e.message }; }
+  });
+  res.json({ ok: true, resultados: results });
+}));
+
+router.get('/export', (req, res) => {
+  res.setHeader('Content-Disposition', 'attachment; filename="chave-mestra-registro.json"');
+  res.json({ versao: 1, exportadoEm: new Date().toISOString(), itens: store.exportable() });
+});
+
+router.post('/import', wrap(async (req, res) => {
+  const b = req.body;
+  const arr = Array.isArray(b) ? b : (b && Array.isArray(b.itens) ? b.itens : null);
+  if (!arr) throw new ApiError(400, 'Envie o JSON exportado pelo painel (com a lista "itens").', 'campo_invalido');
+  const { itens, erros } = store.fromList(arr);
+  const modo = b && b.modo === 'substituir' ? 'substituir' : 'mesclar';
+  if (modo === 'substituir') await store.replaceAll(itens);
+  else await store.bulkUpsert(itens);
+  res.json({ ok: true, modo, importados: itens.length, erros: erros.slice(0, 20), totalErros: erros.length });
+}));
+
+module.exports = router;
