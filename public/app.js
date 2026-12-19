@@ -535,6 +535,9 @@
       + '- Se faltar um dado (ex.: latitude/longitude de uma cidade), consulte antes outra API que forneça (geocodificação/mapas) ou use seu conhecimento aproximado.\n'
       + '- Fotos, áudios e vídeos devolvidos pelas APIs aparecem sozinhos no chat: NÃO escreva links de mídia; apenas comente. Em "legenda" coloque uma frase curta e simpática para acompanhar a mídia.\n'
       + '- REGRA DE OURO: NUNCA invente URL, link ou imagem markdown. Pediu foto, áudio, vídeo ou dado que uma API cadastrada cobre? Sua resposta é SÓ o JSON da ação, sem texto. Ex.: "foto de gato" -> {"acao":"proxy","alias":"gato","path":"/images/search","legenda":"Aqui está um gatinho pra você! 🐱"}\n'
+      + '- O "Ex:" da descrição é só o FORMATO, nunca a resposta: os valores do exemplo (cidade, raça, título, moeda, nome) NÃO podem ser reusados quando o usuário pediu outra coisa específica. Troque pelos valores do pedido dele.\n'
+      + '- Você é o tradutor do pedido: converta o termo específico do usuário pro formato que a API recebe (raça de cachorro/gato pro nome em inglês/slug, cidade pra latitude/longitude aproximadas ou consulte outra API antes, título/nome pro termo de busca, moeda pro código USD/EUR...). Pedido específico NUNCA vira pedido genérico e nunca é respondido de memória.\n'
+      + '- Não peça esclarecimento quando uma API cadastrada pode tentar: monte a ação com o termo traduzido. Se a API devolver erro, aí sim explique ou tente outro caminho.\n'
       + '- Ao receber [Resultado ...], responda com os dados REAIS, formatados: **título** na primeira linha e uma lista curta com o essencial. Nunca invente o que não está no resultado. Se deu erro, explique em uma frase ou tente outro caminho.\n'
       + '- Se a pergunta não precisa de API (conversa, explicação), responda direto, sem JSON.\n'
       + (temImagem ? '- Para CRIAR uma imagem nova que as APIs não têm (ex.: "desenhe um dragão azul"), responda só com {"acao":"imagem","prompt":"descrição detalhada em inglês"}. Para foto de algo que uma API de fotos cobre, use a API.\n' : '- Não há gerador de imagens: não use "acao":"imagem".\n')
@@ -674,62 +677,6 @@
   }
 
   // Atalho direto e REAL: pedido claro que casa com um item cadastrado vai
-  // direto pra API pela Chave Mestra, sem depender da IA decidir.
-  // Nada de lista fixa de conteúdo: casa pelo apelido/descrição do registro.
-  function atalhoDireto(texto, reg) {
-    const t = ' ' + norm(texto) + ' ';
-    const nums = { um:1, uma:1, dois:2, duas:2, tres:3, quatro:4, cinco:5, seis:6, sete:7, oito:8, nove:9, dez:10 };
-    let qtd = 1;
-    const mNum = t.match(/\b(\d{1,2})\b/); if (mNum) qtd = Math.min(12, parseInt(mNum[1], 10));
-    else for (const [palavra, n] of Object.entries(nums)) if (t.includes(' ' + palavra + ' ')) { qtd = n; break; }
-    const sinonimos = { dolar:'cambio', euro:'cambio', tempo:'clima', paisagem:'imagens', floresta:'imagens', natureza:'imagens', feriado:'feriados', frase:'frases', pais:'paises', livro:'livros', serie:'series', filme:'series' };
-  
-  // CEP: número ou cidade -> consulta real no ViaCEP, IA não inventa
-  if (t.includes(' cep ')) {
-    const dig = t.replace(/\D/g, '');
-    if (dig.length >= 8) return { acao: 'proxy', alias: 'cep', path: '/ws/' + dig.slice(0, 8) + '/json/', legenda: '' };
-    const estados = { bahia:'BA', 'sao paulo':'SP', 'rio de janeiro':'RJ', 'minas gerais':'MG', parana:'PR', 'rio grande do sul':'RS', pernambuco:'PE', ceara:'CE', para:'PA', 'santa catarina':'SC', goias:'GO', maranhao:'MA', paraiba:'PB', amazonas:'AM', 'espirito santo':'ES', 'mato grosso':'MT', 'rio grande do norte':'RN', alagoas:'AL', piaui:'PI', 'distrito federal':'DF', 'mato grosso do sul':'MS', sergipe:'SE', rondonia:'RO', tocantins:'TO', acre:'AC', amapa:'AP', roraima:'RR' };
-    let resto = norm(texto).replace(/[^a-z0-9 ]/g, ' ').replace(/.*cep/, '').replace(/\b(de|da|do|qual|e|o)\b/g, ' ').trim();
-    let uf = '';
-    for (const [nome, sigla] of Object.entries(estados)) if (resto.endsWith(nome)) { uf = sigla; resto = resto.slice(0, -nome.length).trim(); break; }
-    const mUf = resto.match(/\b([a-z]{2})$/); if (!uf && mUf) { uf = mUf[1].toUpperCase(); resto = resto.slice(0, -2).trim(); }
-    if (resto && uf) return { acao: 'proxy', alias: 'cep', path: '/ws/' + uf + '/' + encodeURIComponent(resto) + '/centro/json/', legenda: '' };
-  }
-  let alvo = null;
-  // Pediu YouTube explicitamente? É vídeo, não foto do assunto.
-  if (t.includes(' youtube ')) {
-    const yt = reg.find((i) => i.alias === 'youtube');
-    if (yt) {
-      const q = norm(texto).replace(/youtube/g, '').replace(/\b(busca|buscar|procura|video|videos|manda|mande|mim|me|quero|um|uma|de|do|da|no|na|canal)\b/g, ' ').trim() || 'gato';
-      return { acao: 'proxy', alias: 'youtube', path: '/search?part=snippet&q=' + encodeURIComponent(q) + '&type=video&maxResults=3', legenda: 'Aqui estão os vídeos! ▶️' };
-    }
-  }
-    for (const item of reg) {
-      if (item.tipo === 'ia_texto' || item.tipo === 'ia_imagem') continue;
-      const partes = norm(item.alias).split(/[^a-z0-9]+/).filter(Boolean);
-      if (partes.some((p) => t.includes(' ' + p + ' ') || t.includes(' ' + p + 's '))) { alvo = item; break; }
-    }
-    if (!alvo) for (const [palavra, alias] of Object.entries(sinonimos)) {
-      if (t.includes(' ' + palavra + ' ') || t.includes(' ' + palavra + 's ')) { alvo = reg.find((i) => i.alias === alias); if (alvo) break; }
-    }
-    if (!alvo) return null;
-    const querMidia = /foto|imagem|imagens|audio|video|manda|mande|mostra|mostre|quero|ver\b/.test(t);
-    const querDado = /clima|tempo|dolar|euro|cambio|cep|feriado|frase|horario|hora|ip\b|pokemon|pais|livro|serie|cripto|bitcoin|bolsa|acao|selic/.test(t);
-    if (!querMidia && !querDado) return null;
-    const mEx = String(alvo.descricao || '').match(/Ex:\s*(\/\S+)/);
-    let path = mEx ? mEx[1] : '';
-    if (alvo.alias === 'piada') path = '/joke/Any?safe-mode&lang=pt';
-  if (alvo.alias === 'gato' && qtd > 1) path = '/images/search?limit=' + qtd;
-    if (alvo.alias === 'cachorro') {
-      const racas = { 'pastor alemao':'german', 'golden':'retriever/golden', 'labrador':'labrador', 'pug':'pug', 'husky':'husky', 'poodle':'poodle', 'bulldog':'bulldog/french', 'beagle':'beagle', 'dalmata':'dalmatian', 'chihuahua':'chihuahua', 'rottweiler':'rottweiler', 'doberman':'doberman', 'boxer':'boxer', 'corgi':'corgi/cardigan', 'shiba':'shiba', 'akita':'akita', 'pinscher':'pinscher/miniature', 'salsicha':'dachshund', 'vira lata':'mix', 'pitbull':'pitbull', 'labradoodle':'labradoodle', 'border collie':'collie/border', 'sao bernardo':'stbernard', 'galgo':'greyhound/italian', 'maltes':'maltese', 'yorkshire':'terrier/yorkshire', 'shih tzu':'shihtzu', 'lhasa':'lhasa', 'spitz':'pomeranian', 'lulu':'pomeranian', 'samoyeda':'samoyed', 'dogo':'dane/great' };
-      for (const [nome, slug] of Object.entries(racas)) if (t.includes(nome)) { path = '/breed/' + slug + '/images/random' + (qtd > 1 ? '/' + qtd : ''); break; }
-    }
-  if (alvo.alias === 'cachorro' && qtd > 1) path = '/breeds/image/random/' + qtd;
-    if (alvo.alias === 'imagens') path = '/seed/' + Math.floor(Math.random() * 1e9) + '/800/600';
-    if (alvo.alias === 'cep') { const cep = t.replace(/\D/g, '').slice(0, 8); if (cep.length === 8) path = '/ws/' + cep + '/json/'; }
-    return { acao: 'proxy', alias: alvo.alias, path, legenda: querMidia ? 'Aqui está! ✨' : '' };
-  }
-
   function listaCapacidades(reg) {
     const grupos = {};
     for (const i of reg) { const g = i.grupo || i.group || i.tipo || 'outros'; (grupos[g] = grupos[g] || []).push(i); }
@@ -747,22 +694,10 @@
     const sys = montarSystem(escolherItens(reg, conversa), reg.filter((i) => i.tipo !== 'ia_texto' && i.tipo !== 'ia_imagem').length, reg.some((i) => i.tipo === 'ia_imagem'));
     const prov = $('chatProv').value.trim();
     const cena = []; const midias = []; const feitas = new Set(); let legenda = '';
-    // 1) pedido claro -> API direto (real, sem a IA inventar nem enrolar)
+    // Sem pedido gravado: a IA traduz o pedido ao vivo pra API certa.
     const ultima = [...msgs].reverse().find((m) => m.r === 'u');
     if (ultima && /o que (voce|vc) (pode|sabe) fazer|lista(r)? (tudo|suas|as) (funcoes|capacidades|apis)/.test(norm(ultima.t))) {
       return { texto: listaCapacidades(reg), midias: [] };
-    }
-    const atalho = ultima && atalhoDireto(ultima.t, reg);
-    if (atalho) {
-      ind.set('Consultando ' + atalho.alias + '…');
-      try {
-        const ex = await executar(atalho, reg);
-        if (!ex.erro) {
-          ex.midias.forEach((m) => midias.push(m));
-          if (ex.midias.length) return { texto: atalho.legenda || 'Aqui está! ✨', midias };
-          cena.push(ex.observacao); // dado real: a IA só resume
-        }
-      } catch { /* cai pro caminho normal com a IA */ }
     }
     for (let passo = 0; passo <= CHAT.passos; passo++) {
       const ultimo = passo === CHAT.passos;
@@ -771,7 +706,14 @@
       if (prov) body.provider = prov;
       const r = await api('/v1/ai', { method: 'POST', body });
       const acao = ultimo ? null : extrairAcao(r.text);
-      if (!acao) return { texto: limparResposta(r.text) || legenda || (midias.length ? 'Aqui está! ✨' : 'Não consegui concluir esse pedido.'), midias };
+      if (!acao) {
+        const parecePedidoApi = ultima && /\b(foto|imagem|video|audio|clima|tempo|cep|dolar|euro|cambio|piada|letra|gato|cachorro|pokemon|feriado|frase|livro|serie|filme|cripto|bitcoin|bolsa|horario|youtube|musica|noticia)\b/.test(norm(ultima.t));
+        if (parecePedidoApi && !cena.length && !midias.length && passo < CHAT.passos) {
+          cena.push('[Instrução] Esse pedido pede dado ou mídia de uma API cadastrada. Responda SOMENTE com o JSON da ação, escolhendo a API certa da lista e traduzindo o termo específico do usuário pro formato dela (não reuse os valores do exemplo). Não peça esclarecimento e não responda de memória.');
+          continue;
+        }
+        return { texto: limparResposta(r.text) || legenda || (midias.length ? 'Aqui está! ✨' : 'Não consegui concluir esse pedido.'), midias };
+      }
       const sig = JSON.stringify([acao.acao, acao.alias, acao.path, acao.query, acao.prompt]);
       if (feitas.has(sig)) { cena.push('[Aviso] Você já fez essa mesma consulta. Responda ao usuário com o que já tem.'); continue; }
       feitas.add(sig);
