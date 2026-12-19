@@ -226,7 +226,6 @@
 
   // ---------- chat profissional ----------
   const CHAT = { chave: 'cm_chat_v1', max: 60, passos: 4 };
-  const SUGESTOES = ['Foto de gato', 'Clima em Salvador', 'Dólar hoje', 'Foto de cachorro', 'Um Pokémon aleatório'];
   const BOAS_VINDAS = 'Oi! 👋 Sou o assistente da **Chave Mestra**. Posso mostrar **fotos**, tocar **áudio e vídeo** e consultar as APIs cadastradas (clima, CEP, câmbio... o que estiver no registro). Toque numa sugestão ou escreva o que precisa.';
   let msgs = []; // histórico: { r:'u'|'a', t:texto, m:[{tipo,url,nome}], ts }
   let registro = { t: 0, itens: [] };
@@ -707,22 +706,10 @@
     } catch (e) { ind.fim(); adicionar({ r: 'a', t: '⚠ ' + e.message, erro: true }, false); }
     ocupado = false; $('chatBtn').disabled = false; $('chatIn').focus();
   }
-  function chip(rotulo, texto) { return el('button', { class: 'chip', type: 'button', text: rotulo, onclick: () => enviarChat(texto) }); }
-  function montarChips(itens) {
-    const box = $('chatChips'); box.textContent = '';
-    SUGESTOES.forEach((s) => box.appendChild(chip(s, s)));
-    // chips extras sorteados do registry: itens novos aparecem sozinhos
-    const apis = itens.filter((i) => i.tipo === 'api' || i.tipo === 'url_publica');
-    for (let k = 0; k < 4 && apis.length; k++) {
-      const i = apis.splice(Math.floor(Math.random() * apis.length), 1)[0];
-      box.appendChild(chip('🔌 ' + i.alias, `Mostre um exemplo usando a API "${i.alias}"`));
-    }
-  }
   $('chatBtn').onclick = () => enviarChat();
   $('chatIn').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) enviarChat(); });
   $('chatLimpar').onclick = () => { if (!confirm('Apagar toda a conversa deste aparelho?')) return; msgs = []; salvarHist(); desenhar(); };
-  $('tabs').addEventListener('click', (e) => { if (e.target.closest('button[data-tab="chat"]')) carregarRegistro(true).then(montarChips).catch(() => {}); });
-  carregarHist(); desenhar(); montarChips([]);
+  carregarHist(); desenhar();
 
   // ---------- backup ----------
   async function carregarStats() {
