@@ -25,6 +25,28 @@ router.post('/ai', wrap(async (req, res) => {
   res.json({ ok: true, ...r });
 }));
 
+
+// Porta compativel com OpenAI: projetos que aceitam "Minha IA (propria)"
+// com URL base + chave (ex.: painel BotMaster) plugam aqui e ganham a
+// Chave Mestra inteira (IA traduz ao vivo + APIs cadastradas).
+// URL base: https://chave-mestre.onrender.com/v1  chave: MASTER_KEY
+router.get('/models', (req, res) => res.json({ object: 'list', data: [{ id: 'chave-mestra', object: 'model', owned_by: 'diamanteblack' }] }));
+router.post('/chat/completions', wrap(async (req, res) => {
+  const b = req.body || {};
+  const msgs = Array.isArray(b.messages) ? b.messages : [];
+  const ultima = [...msgs].reverse().find((m) => m && m.role === 'user');
+  const texto = (m) => typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.map((c) => c.text || '').join(' ') : '';
+  const prompt = ultima ? texto(ultima) : reqString(b.prompt, 'prompt');
+  const historico = msgs.slice(0, -1).map((m) => ({ r: m.role === 'user' ? 'u' : 'a', t: texto(m) }));
+  const r = await responderChat(prompt, { historico });
+  res.json({
+    id: 'chatcmpl-chave-mestra', object: 'chat.completion', created: Math.floor(Date.now() / 1000),
+    model: b.model || 'chave-mestra',
+    choices: [{ index: 0, message: { role: 'assistant', content: r.text || '' }, finish_reason: 'stop' }],
+    usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
+  });
+}));
+
 // POST /v1/chat  { prompt|mensagem|message, provider?, historico? }
 // Porta única: a IA entende o pedido, chama a API cadastrada certa aqui dentro
 // e devolve { text, midias } — o text já traz os links das mídias.
