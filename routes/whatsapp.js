@@ -24,7 +24,14 @@ router.get('/', (req, res) => {
   return res.sendStatus(403);
 });
 
+function normalizar(para) {
+  const n = String(para).replace(/\D/g, '');
+  // Brasil: Meta entrega sem o 9 (55+DDD+8 digitos); a lista aprovada tem o 9
+  if (/^55\d{2}[6-9]\d{7}$/.test(n)) return n.slice(0, 4) + '9' + n.slice(4);
+  return n;
+}
 async function enviar(para, texto) {
+  para = normalizar(para);
   const c = conf(); if (!c || !c.phoneId) return;
   await fetch(`https://graph.facebook.com/v21.0/${c.phoneId}/messages`, {
     method: 'POST',
