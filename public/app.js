@@ -529,7 +529,7 @@
       + '- Use "method":"POST" e "body":{...} só se a descrição pedir.\n'
       + '- Se faltar um dado (ex.: latitude/longitude de uma cidade), consulte antes outra API que forneça (geocodificação/mapas) ou use seu conhecimento aproximado.\n'
       + '- Fotos, áudios e vídeos devolvidos pelas APIs aparecem sozinhos no chat: NÃO escreva links de mídia; apenas comente. Em "legenda" coloque uma frase curta e simpática para acompanhar a mídia.\n'
-      + '- REGRA DE OURO: NUNCA invente URL, link ou imagem markdown (nada de placekitten, unsplash ou qualquer endereço da sua cabeça). Pediu foto, áudio, vídeo ou dado que uma API cadastrada cobre? Sua resposta é SÓ o JSON da ação, sem texto. Ex.: "foto de gato" -> {"acao":"proxy","alias":"gato","path":"/images/search","legenda":"Aqui está um gatinho pra você! 🐱"}\n'
+      + '- REGRA DE OURO: NUNCA invente URL, link ou imagem markdown. Pediu foto, áudio, vídeo ou dado que uma API cadastrada cobre? Sua resposta é SÓ o JSON da ação, sem texto. Ex.: "foto de gato" -> {"acao":"proxy","alias":"gato","path":"/images/search","legenda":"Aqui está um gatinho pra você! 🐱"}\n'
       + '- Ao receber [Resultado ...], responda com os dados REAIS, formatados: **título** na primeira linha e uma lista curta com o essencial. Nunca invente o que não está no resultado. Se deu erro, explique em uma frase ou tente outro caminho.\n'
       + '- Se a pergunta não precisa de API (conversa, explicação), responda direto, sem JSON.\n'
       + (temImagem ? '- Para CRIAR uma imagem nova que as APIs não têm (ex.: "desenhe um dragão azul"), responda só com {"acao":"imagem","prompt":"descrição detalhada em inglês"}. Para foto de algo que uma API de fotos cobre, use a API.\n' : '- Não há gerador de imagens: não use "acao":"imagem".\n')
@@ -657,7 +657,9 @@
     };
   }
   function montarPrompt(cena, ultimo, sys) {
-    const hist = msgs.slice(-9).map((m) => (m.r === 'u' ? 'Usuário: ' : 'Assistente: ') + m.t.slice(0, 600) + (m.m && m.m.length ? ` [mostrou ${m.m.length} mídia(s)]` : '')).join('\n');
+    // Histórico sem links: se um link inventado antigo voltar no prompt, a IA repete o erro.
+    const semLinks = (t) => String(t).replace(/!\[[^\]]*\]\([^)]*\)/g, '[mídia]').replace(/https?:\/\/\S+/g, '[link]');
+    const hist = msgs.slice(-9).map((m) => (m.r === 'u' ? 'Usuário: ' : 'Assistente: ') + semLinks(m.t).slice(0, 600) + (m.m && m.m.length ? ` [mostrou ${m.m.length} mídia(s)]` : '')).join('\n');
     // As instruções vão TAMBÉM no prompt: provedores como o Bionic têm persona
     // própria na chave e podem ignorar o campo system da chamada.
     return '[INSTRUÇÕES DO PAINEL — siga à risca]\n' + sys + '\n\n[CONVERSA]\n' + hist + '\n' + cena.join('\n') + (ultimo ? '\n[Instrução] Responda agora ao usuário com o que já tem, sem JSON.' : '') + '\nAssistente:';
