@@ -93,13 +93,17 @@
 
   <!-- CHAT -->
   <section id="tab-chat" class="tab" hidden>
-    <div class="card">
-      <h2>Assistente</h2>
-      <p class="muted small-text">Usa a própria rota /v1/ai. Ele conhece os apelidos cadastrados (nunca as chaves).</p>
-      <div id="chatLog" class="chatlog"></div>
-      <div class="row">
-        <input id="chatIn" placeholder="Pergunte algo..." autocomplete="off">
-        <button id="chatBtn" class="primary small">Enviar</button>
+    <div class="card chatcard">
+      <div class="chathead">
+        <h2>Assistente</h2>
+        <button id="chatLimpar" class="ghost small" type="button">🗑 Limpar</button>
+      </div>
+      <!-- sugestões rápidas (o app.js preenche) -->
+      <div id="chatChips" class="chips"></div>
+      <div id="chatLog" class="chatlog" aria-live="polite"></div>
+      <div class="chatbar">
+        <input id="chatIn" placeholder="Peça uma foto, o clima, um CEP..." autocomplete="off" enterkeyhint="send">
+        <button id="chatBtn" class="primary" type="button">Enviar</button>
       </div>
       <input id="chatProv" placeholder="Provedor (opcional): apelido, grupo ou formato" autocapitalize="off">
     </div>
