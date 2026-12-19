@@ -29,8 +29,31 @@ router.post('/ai', wrap(async (req, res) => {
 // Porta única: a IA entende o pedido, chama a API cadastrada certa aqui dentro
 // e devolve { text, midias } — o text já traz os links das mídias.
 // É a porta para AutoResponder/WhatsApp e outros projetos: casa + chave + pedido.
+//
+// AutoResponder (app tkstudio.autoresponderforwa) fala outro formato: ele manda
+// { appPackageName, messengerPackageName, query: { sender, message, isGroup,
+// groupParticipant, ruleId, isTestMessage } } e espera de volta
+// { replies: [{ message }] }. Detectamos esse formato e respondemos na língua
+// dele, então no app é só: regra -> Web Server -> URL desta porta +
+// header x-master-key com a Chave Mestra. Nada de campo de prompt pra montar.
+const ehAutoResponder = (b) => !!(b && typeof b === 'object' && b.query && typeof b.query === 'object'
+  && typeof b.query.message === 'string' && (b.appPackageName || b.messengerPackageName));
+
 router.post('/chat', wrap(async (req, res) => {
   const b = req.body || {};
+  if (ehAutoResponder(b)) {
+    const mensagem = b.query.message.trim();
+    if (!mensagem) return res.json({ replies: [] });
+    try {
+      const r = await responderChat(mensagem, {});
+      const texto = String(r.text || '').trim() || 'Não consegui concluir esse pedido.';
+      return res.json({ replies: [{ message: texto }] });
+    } catch (e) {
+      // No WhatsApp, um erro em JSON genérico vira silêncio; melhor responder
+      // uma frase curta do que deixar a pessoa sem resposta nenhuma.
+      return res.json({ replies: [{ message: 'Ops, não consegui responder agora. Tenta de novo em instantes. 🙏' }] });
+    }
+  }
   const mensagem = reqString(b.prompt || b.mensagem || b.message || b.texto, 'prompt');
   const r = await responderChat(mensagem, {
     provider: optString(b.provider, 'provider', 100),
