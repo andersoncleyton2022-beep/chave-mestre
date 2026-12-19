@@ -684,6 +684,14 @@
     else for (const [palavra, n] of Object.entries(nums)) if (t.includes(' ' + palavra + ' ')) { qtd = n; break; }
     const sinonimos = { dolar:'cambio', euro:'cambio', tempo:'clima', paisagem:'imagens', floresta:'imagens', natureza:'imagens', feriado:'feriados', frase:'frases', pais:'paises', livro:'livros', serie:'series', filme:'series' };
     let alvo = null;
+  // Pediu YouTube explicitamente? É vídeo, não foto do assunto.
+  if (t.includes(' youtube ')) {
+    const yt = reg.find((i) => i.alias === 'youtube');
+    if (yt) {
+      const q = norm(texto).replace(/.*youtube/, '').replace(/busca|buscar|procura|video|videos|manda|mande|quero|um|uma|de|no|na/g, ' ').trim() || 'gato';
+      return { acao: 'proxy', alias: 'youtube', path: '/search?part=snippet&q=' + encodeURIComponent(q) + '&type=video&maxResults=3', legenda: 'Aqui estão os vídeos! ▶️' };
+    }
+  }
     for (const item of reg) {
       if (item.tipo === 'ia_texto' || item.tipo === 'ia_imagem') continue;
       const partes = norm(item.alias).split(/[^a-z0-9]+/).filter(Boolean);
