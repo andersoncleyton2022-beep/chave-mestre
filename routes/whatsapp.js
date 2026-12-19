@@ -40,7 +40,10 @@ async function enviar(para, texto) {
   });
 }
 
+let ultimoEvento = null;
+router.get('/status', (req, res) => res.json({ ultimoEvento }));
 router.post('/', async (req, res) => {
+  ultimoEvento = { em: new Date().toISOString(), corpo: JSON.stringify(req.body || {}).slice(0, 1500) };
   res.sendStatus(200); // Meta exige resposta rápida; o trabalho segue depois
   try {
     const value = req.body && req.body.entry && req.body.entry[0] && req.body.entry[0].changes && req.body.entry[0].changes[0] && req.body.entry[0].changes[0].value;
