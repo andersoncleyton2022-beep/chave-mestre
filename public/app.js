@@ -375,6 +375,11 @@
       });
       return el('div', { class: 'mitem' }, img);
     }
+    if (m.tipo === 'youtube') {
+      const id = (String(m.url).match(/[?&]v=([\w-]{6,})/) || [])[1] || '';
+      const fr = el('iframe', { src: 'https://www.youtube-nocookie.com/embed/' + id, class: 'myt', loading: 'lazy', allowfullscreen: '', allow: 'accelerometer; autoplay; encrypted-media; picture-in-picture', title: m.nome || 'vídeo do YouTube' });
+      return el('div', { class: 'mitem' }, fr, m.nome ? el('div', { class: 'mnome', text: m.nome }) : null);
+    }
     if (m.tipo === 'audio') return el('div', { class: 'mitem' }, el('audio', { controls: '', preload: 'none', src }));
     return el('div', { class: 'mitem' }, el('video', { controls: '', playsinline: '', preload: 'metadata', src }));
   }
@@ -644,7 +649,12 @@
     if (acao.body !== undefined && metodo !== 'GET') corpo.body = acao.body;
     const r = await api('/v1/proxy', { method: 'POST', body: corpo });
     const ct = String(r.contentType || '');
-    const midias = midiasDoProxy(r);
+    let midias = midiasDoProxy(r);
+    if (item.alias === 'youtube' && r.body && Array.isArray(r.body.items)) {
+      const vids = r.body.items.filter((v) => v.id && v.id.videoId).slice(0, 5)
+        .map((v) => ({ tipo: 'youtube', url: 'https://www.youtube.com/watch?v=' + v.id.videoId, nome: (v.snippet && v.snippet.title) || '' }));
+      if (vids.length) midias = vids;
+    }
     let dados;
     if (r.bodyBase64 || /^(image|audio|video)\//i.test(ct)) dados = `(conteúdo ${ct} já exibido ao usuário)`;
     else if (typeof r.body === 'string') dados = r.body.slice(0, 3000);
@@ -694,6 +704,18 @@
     if (alvo.alias === 'cep') { const cep = t.replace(/\D/g, '').slice(0, 8); if (cep.length === 8) path = '/ws/' + cep + '/json/'; }
     return { acao: 'proxy', alias: alvo.alias, path, legenda: querMidia ? 'Aqui está! ✨' : '' };
   }
+
+  function listaCapacidades(reg) {
+    const grupos = {};
+    for (const i of reg) { const g = i.grupo || i.group || i.tipo || 'outros'; (grupos[g] = grupos[g] || []).push(i); }
+    const nomes = { 'publicas-gratis':'APIs públicas grátis', 'com-chave':'Com chave sua', 'filmes':'Filmes e séries', 'imagem-video':'Criar imagem e vídeo', 'api':'APIs cadastradas', 'ia_texto':'IA de conversa', 'ia_imagem':'Criar imagem', 'url_publica':'Endereços públicos', 'outros':'Outros' };
+    let out = '**Tudo que eu posso fazer** (' + reg.length + ' itens cadastrados):';
+    for (const [g, itens] of Object.entries(grupos)) {
+      out += '\n\n**' + (nomes[g] || g) + ':**';
+      for (const i of itens) out += '\n- **' + i.alias + '**: ' + String(i.descricao || i.description || '').split('. Ex:')[0];
+    }
+    return out + '\n\nÉ só pedir do seu jeito.';
+  }
   async function responder(ind) {
     let reg = []; try { reg = await carregarRegistro(); } catch { /* conversa normal sem APIs */ }
     const conversa = msgs.filter((m) => m.r === 'u').slice(-2).map((m) => m.t).join(' ');
@@ -702,6 +724,9 @@
     const cena = []; const midias = []; const feitas = new Set(); let legenda = '';
     // 1) pedido claro -> API direto (real, sem a IA inventar nem enrolar)
     const ultima = [...msgs].reverse().find((m) => m.r === 'u');
+    if (ultima && /o que (voce|vc) (pode|sabe) fazer|lista(r)? (tudo|suas|as) (funcoes|capacidades|apis)/.test(norm(ultima.t))) {
+      return { texto: listaCapacidades(reg), midias: [] };
+    }
     const atalho = ultima && atalhoDireto(ultima.t, reg);
     if (atalho) {
       ind.set('Consultando ' + atalho.alias + '…');

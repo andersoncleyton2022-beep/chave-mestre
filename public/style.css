@@ -91,3 +91,6 @@ dialog.lb::backdrop{background:#000}
 .lbimg{flex:1;min-height:0;width:100%;object-fit:contain;touch-action:pan-x pan-y pinch-zoom}
 .lbbox .acoes{justify-content:center;margin:0}
 .lbbox .mini{color:var(--tx);padding:9px 16px;font-size:.9rem;background:var(--card2)}
+
+.myt{width:100%;aspect-ratio:16/9;border:0;border-radius:12px;background:#000}
+.mnome{font-size:.85em;margin-top:4px;opacity:.85}

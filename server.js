@@ -25,7 +25,7 @@ app.use((req, res, next) => {
   res.setHeader('Referrer-Policy', 'no-referrer');
   // img-src/media-src com https: => fotos, áudios e vídeos de outros sites aparecem no chat.
   // connect-src com https: => deixa o chat BAIXAR/COPIAR a mídia de verdade (sem isso ele só abre em outra aba).
-  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; style-src 'self'; script-src 'self'; connect-src 'self' https:; frame-ancestors 'none'");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; style-src 'self'; script-src 'self'; connect-src 'self' https:; frame-src https://www.youtube-nocookie.com https://www.youtube.com; frame-ancestors 'none'");
   next();
 });
 
