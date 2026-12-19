@@ -47,6 +47,7 @@ function cors(req, res, next) {
 // Para o UptimeRobot manter o serviço acordado (GET e HEAD)
 app.get('/health', (req, res) => res.json({ status: 'ok' }));
 
+app.use('/webhook/whatsapp', express.json({ limit: cfg.BODY_LIMIT }), require('./routes/whatsapp'));
 app.use('/v1', cors, rateLimit(), requireApi, express.json({ limit: cfg.BODY_LIMIT }), require('./routes/v1'));
 app.use('/admin', rateLimit(), requireMaster, express.json({ limit: cfg.ADMIN_BODY_LIMIT }), require('./routes/admin'));
 
