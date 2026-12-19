@@ -706,7 +706,8 @@
     if (!querMidia && !querDado) return null;
     const mEx = String(alvo.descricao || '').match(/Ex:\s*(\/\S+)/);
     let path = mEx ? mEx[1] : '';
-    if (alvo.alias === 'gato' && qtd > 1) path = '/images/search?limit=' + qtd;
+    if (alvo.alias === 'piada') path = '/joke/Any?safe-mode&lang=pt';
+  if (alvo.alias === 'gato' && qtd > 1) path = '/images/search?limit=' + qtd;
     if (alvo.alias === 'cachorro' && qtd > 1) path = '/breeds/image/random/' + qtd;
     if (alvo.alias === 'imagens') path = '/seed/' + Math.floor(Math.random() * 1e9) + '/800/600';
     if (alvo.alias === 'cep') { const cep = t.replace(/\D/g, '').slice(0, 8); if (cep.length === 8) path = '/ws/' + cep + '/json/'; }
