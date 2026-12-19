@@ -700,7 +700,7 @@
   if (t.includes(' youtube ')) {
     const yt = reg.find((i) => i.alias === 'youtube');
     if (yt) {
-      const q = norm(texto).replace(/youtube/g, '').replace(/busca|buscar|procura|video|videos|manda|mande|quero|um|uma|de|no|na/g, ' ').trim() || 'gato';
+      const q = norm(texto).replace(/youtube/g, '').replace(/\b(busca|buscar|procura|video|videos|manda|mande|mim|me|quero|um|uma|de|do|da|no|na|canal)\b/g, ' ').trim() || 'gato';
       return { acao: 'proxy', alias: 'youtube', path: '/search?part=snippet&q=' + encodeURIComponent(q) + '&type=video&maxResults=3', legenda: 'Aqui estão os vídeos! ▶️' };
     }
   }
