@@ -691,7 +691,7 @@
   async function responder(ind) {
     let reg = []; try { reg = await carregarRegistro(); } catch { /* conversa normal sem APIs */ }
     const conversa = msgs.filter((m) => m.r === 'u').slice(-2).map((m) => m.t).join(' ');
-    const sys = montarSystem(escolherItens(reg, conversa), reg.filter((i) => i.tipo !== 'ia_texto' && i.tipo !== 'ia_imagem').length, reg.some((i) => i.tipo === 'ia_imagem'));
+    const sys = montarSystem(escolherItens(reg, conversa, 14), reg.filter((i) => i.tipo !== 'ia_texto' && i.tipo !== 'ia_imagem').length, reg.some((i) => i.tipo === 'ia_imagem'));
     const prov = $('chatProv').value.trim();
     const cena = []; const midias = []; const feitas = new Set(); let legenda = '';
     // Sem pedido gravado: a IA traduz o pedido ao vivo pra API certa.
@@ -702,7 +702,7 @@
     for (let passo = 0; passo <= CHAT.passos; passo++) {
       const ultimo = passo === CHAT.passos;
       ind.set(passo ? 'Analisando o resultado…' : 'Pensando…');
-      const body = { prompt: montarPrompt(cena, ultimo, sys), system: sys, max_tokens: 900, temperature: 0.3 };
+      const body = { prompt: montarPrompt(cena, ultimo, sys), system: sys, max_tokens: 900, temperature: 0 };
       if (prov) body.provider = prov;
       const r = await api('/v1/ai', { method: 'POST', body });
       const acao = ultimo ? null : extrairAcao(r.text);
