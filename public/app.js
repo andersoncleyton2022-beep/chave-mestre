@@ -683,7 +683,19 @@
     const mNum = t.match(/\b(\d{1,2})\b/); if (mNum) qtd = Math.min(12, parseInt(mNum[1], 10));
     else for (const [palavra, n] of Object.entries(nums)) if (t.includes(' ' + palavra + ' ')) { qtd = n; break; }
     const sinonimos = { dolar:'cambio', euro:'cambio', tempo:'clima', paisagem:'imagens', floresta:'imagens', natureza:'imagens', feriado:'feriados', frase:'frases', pais:'paises', livro:'livros', serie:'series', filme:'series' };
-    let alvo = null;
+  
+  // CEP: número ou cidade -> consulta real no ViaCEP, IA não inventa
+  if (t.includes(' cep ')) {
+    const dig = t.replace(/\D/g, '');
+    if (dig.length >= 8) return { acao: 'proxy', alias: 'cep', path: '/ws/' + dig.slice(0, 8) + '/json/', legenda: '' };
+    const estados = { bahia:'BA', 'sao paulo':'SP', 'rio de janeiro':'RJ', 'minas gerais':'MG', parana:'PR', 'rio grande do sul':'RS', pernambuco:'PE', ceara:'CE', para:'PA', 'santa catarina':'SC', goias:'GO', maranhao:'MA', paraiba:'PB', amazonas:'AM', 'espirito santo':'ES', 'mato grosso':'MT', 'rio grande do norte':'RN', alagoas:'AL', piaui:'PI', 'distrito federal':'DF', 'mato grosso do sul':'MS', sergipe:'SE', rondonia:'RO', tocantins:'TO', acre:'AC', amapa:'AP', roraima:'RR' };
+    let resto = norm(texto).replace(/.*cep/, '').replace(/\b(de|da|do|qual|e|o)\b/g, ' ').trim();
+    let uf = '';
+    for (const [nome, sigla] of Object.entries(estados)) if (resto.endsWith(nome)) { uf = sigla; resto = resto.slice(0, -nome.length).trim(); break; }
+    const mUf = resto.match(/\b([a-z]{2})$/); if (!uf && mUf) { uf = mUf[1].toUpperCase(); resto = resto.slice(0, -2).trim(); }
+    if (resto && uf) return { acao: 'proxy', alias: 'cep', path: '/ws/' + uf + '/' + encodeURIComponent(resto) + '/centro/json/', legenda: '' };
+  }
+  let alvo = null;
   // Pediu YouTube explicitamente? É vídeo, não foto do assunto.
   if (t.includes(' youtube ')) {
     const yt = reg.find((i) => i.alias === 'youtube');
