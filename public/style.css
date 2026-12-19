@@ -32,6 +32,11 @@ button:disabled{opacity:.5}
 .item .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .badge{font-size:.72rem;padding:2px 8px;border-radius:99px;background:var(--card2);border:1px solid var(--line);color:var(--mut)}
 .badge.ia{color:var(--ac)}.badge.env{color:var(--warn)}
+.dot{width:12px;height:12px;border-radius:50%;flex:0 0 auto;background:#5a6378;display:inline-block}
+.dot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.dot.bad{background:var(--bad);box-shadow:0 0 8px var(--bad)}
+.dot.checking{background:var(--warn);animation:pulsa 1s infinite alternate}
+@keyframes pulsa{from{opacity:.35}to{opacity:1}}
 .test{font-size:.85rem;margin-top:6px}
 .ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
 .msg{min-height:1.2em;font-size:.9rem}

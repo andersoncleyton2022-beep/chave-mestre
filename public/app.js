@@ -75,10 +75,29 @@
     $('contagem').textContent = `${total} item(ns)`;
     $('maisBtn').hidden = off >= total;
   }
+  // bolinha de status: verde = funcionando, vermelha = desativado/falhou, amarela piscando = testando
+  let testesAtivos = 0; const filaTestes = [];
+  function testarStatus(it, dot) {
+    if (!it.enabled) { dot.className = 'dot bad'; dot.title = 'Desativado'; return; }
+    dot.className = 'dot checking'; dot.title = 'Testando...';
+    const rodar = async () => {
+      testesAtivos++;
+      try {
+        const r = await api('/admin/test/' + encodeURIComponent(it.alias), { method: 'POST' });
+        dot.className = 'dot ' + (r.ok ? 'ok' : 'bad');
+        dot.title = r.ok ? `Funcionando · status ${r.status} · ${r.ms} ms` : `Não respondeu · status ${r.status}`;
+      } catch (e) { dot.className = 'dot bad'; dot.title = 'Não respondeu · ' + e.message; }
+      testesAtivos--;
+      const prox = filaTestes.shift(); if (prox) prox();
+    };
+    if (testesAtivos < 5) rodar(); else filaTestes.push(rodar);
+  }
   function cartao(it) {
     const res = el('div', { class: 'test' });
+    const dot = el('span', { class: 'dot checking', title: 'Testando...' });
     const card = el('div', { class: 'item' + (it.enabled ? '' : ' off') },
       el('div', { class: 'head' },
+        dot,
         el('strong', { text: it.alias }),
         el('span', { class: 'badge ia', text: it.type }),
         el('span', { class: 'badge', text: it.format }),
@@ -92,6 +111,8 @@
           const b = ev.target; b.disabled = true; res.textContent = 'Testando...'; res.className = 'test';
           try {
             const r = await api('/admin/test/' + encodeURIComponent(it.alias), { method: 'POST' });
+            dot.className = 'dot ' + (r.ok ? 'ok' : 'bad');
+            dot.title = r.ok ? `Funcionando · status ${r.status} · ${r.ms} ms` : `Não respondeu · status ${r.status}`;
             res.className = 'test ' + (r.ok ? 'ok' : 'bad');
             res.textContent = `${r.ok ? '✓ Respondeu' : '✗ Falhou'} · status ${r.status} · ${r.ms} ms${r.ok ? '' : ' · ' + r.detalhe}`;
           } catch (e) { res.className = 'test bad'; res.textContent = '✗ ' + e.message; }
@@ -103,6 +124,7 @@
           try { await api('/admin/items/' + encodeURIComponent(it.alias), { method: 'DELETE' }); toast('Excluído'); carregarItens(true); carregarStats(); } catch (e) { toast(e.message); }
         } })),
       res);
+    testarStatus(it, dot);
     return card;
   }
   $('busca').addEventListener('input', () => { clearTimeout(buscaT); buscaT = setTimeout(() => carregarItens(true).catch((e) => toast(e.message)), 300); });
