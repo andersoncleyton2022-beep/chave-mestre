@@ -7,6 +7,7 @@ const { safeFetch, isTextual, tryJson } = require('../lib/http');
 const { applyAuth, publicItem } = require('../lib/items');
 const { reqString, optString, optNumber, optInt } = require('../lib/validate');
 const { ApiError } = require('../lib/errors');
+const { responderChat } = require('../lib/chat');
 
 const router = express.Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -20,6 +21,20 @@ router.post('/ai', wrap(async (req, res) => {
     model: optString(b.model, 'model', 200),
     temperature: optNumber(b.temperature, 0, 2, 'temperature'),
     max_tokens: optInt(b.max_tokens, 1, 64000, 'max_tokens'),
+  });
+  res.json({ ok: true, ...r });
+}));
+
+// POST /v1/chat  { prompt|mensagem|message, provider?, historico? }
+// Porta única: a IA entende o pedido, chama a API cadastrada certa aqui dentro
+// e devolve { text, midias } — o text já traz os links das mídias.
+// É a porta para AutoResponder/WhatsApp e outros projetos: casa + chave + pedido.
+router.post('/chat', wrap(async (req, res) => {
+  const b = req.body || {};
+  const mensagem = reqString(b.prompt || b.mensagem || b.message || b.texto, 'prompt');
+  const r = await responderChat(mensagem, {
+    provider: optString(b.provider, 'provider', 100),
+    historico: Array.isArray(b.historico) ? b.historico : undefined,
   });
   res.json({ ok: true, ...r });
 }));

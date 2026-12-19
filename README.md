@@ -16,7 +16,8 @@ Sempre com a chave no header `x-master-key: <chave>` ou `Authorization: Bearer <
 
 | Rota | O que faz |
 |---|---|
-| `POST /v1/ai` | `{ prompt, provider?, model?, system?, temperature?, max_tokens? }` → `{ ok, provider, model, text }` |
+| `POST /v1/chat` | **Porta única** (AutoResponder/WhatsApp, outros projetos): `{ prompt }` (ou `mensagem`) → `{ ok, text, midias }`. A IA entende o pedido, chama a API cadastrada certa aqui dentro e o `text` já traz os links das mídias |
+| `POST /v1/ai` | Só conversa com a IA (não chama as APIs cadastradas): `{ prompt, provider?, model?, system?, temperature?, max_tokens? }` → `{ ok, provider, model, text }` |
 | `POST /v1/image` | `{ prompt, provider?, size?, model? }` → `{ ok, provider, url }` ou `{ ok, provider, base64, mime }` |
 | `POST /v1/proxy` | `{ alias, path?, method?, body?, headers?, query? }` → `{ ok, status, ms, contentType, body }` |
 | `GET /v1/registry` | Lista os itens (nome, tipo, URL, descrição). Chave só mascarada (`••••1234`) |
