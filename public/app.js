@@ -606,7 +606,7 @@
       }
     }
     achados.sort((a, b) => a.ordem - b.ordem || a.q - b.q);
-    const cont = { imagem: 0, audio: 0, video: 0 }; const lim = { imagem: 4, audio: 2, video: 2 };
+    const cont = { imagem: 0, audio: 0, video: 0 }; const lim = { imagem: 12, audio: 2, video: 2 };
     return achados.filter((a) => (cont[a.tipo]++ < lim[a.tipo])).map(({ tipo, url, nome }) => ({ tipo, url, nome }));
   }
   function midiasDoProxy(r) {
@@ -660,9 +660,39 @@
     // Histórico sem links: se um link inventado antigo voltar no prompt, a IA repete o erro.
     const semLinks = (t) => String(t).replace(/!\[[^\]]*\]\([^)]*\)/g, '[mídia]').replace(/https?:\/\/\S+/g, '[link]');
     const hist = msgs.slice(-9).map((m) => (m.r === 'u' ? 'Usuário: ' : 'Assistente: ') + semLinks(m.t).slice(0, 600) + (m.m && m.m.length ? ` [mostrou ${m.m.length} mídia(s)]` : '')).join('\n');
-    // As instruções vão TAMBÉM no prompt: provedores como o Bionic têm persona
-    // própria na chave e podem ignorar o campo system da chamada.
-    return '[INSTRUÇÕES DO PAINEL — siga à risca]\n' + sys + '\n\n[CONVERSA]\n' + hist + '\n' + cena.join('\n') + (ultimo ? '\n[Instrução] Responda agora ao usuário com o que já tem, sem JSON.' : '') + '\nAssistente:';
+    return hist + '\n' + cena.join('\n') + (ultimo ? '\n[Instrução] Responda agora ao usuário com o que já tem, sem JSON.' : '') + '\nAssistente:';
+  }
+
+  // Atalho direto e REAL: pedido claro que casa com um item cadastrado vai
+  // direto pra API pela Chave Mestra, sem depender da IA decidir.
+  // Nada de lista fixa de conteúdo: casa pelo apelido/descrição do registro.
+  function atalhoDireto(texto, reg) {
+    const t = ' ' + norm(texto) + ' ';
+    const nums = { um:1, uma:1, dois:2, duas:2, tres:3, quatro:4, cinco:5, seis:6, sete:7, oito:8, nove:9, dez:10 };
+    let qtd = 1;
+    const mNum = t.match(/\b(\d{1,2})\b/); if (mNum) qtd = Math.min(12, parseInt(mNum[1], 10));
+    else for (const [palavra, n] of Object.entries(nums)) if (t.includes(' ' + palavra + ' ')) { qtd = n; break; }
+    const sinonimos = { dolar:'cambio', euro:'cambio', tempo:'clima', paisagem:'imagens', floresta:'imagens', natureza:'imagens', feriado:'feriados', frase:'frases', pais:'paises', livro:'livros', serie:'series', filme:'series' };
+    let alvo = null;
+    for (const item of reg) {
+      if (item.tipo === 'ia_texto' || item.tipo === 'ia_imagem') continue;
+      const partes = norm(item.alias).split(/[^a-z0-9]+/).filter(Boolean);
+      if (partes.some((p) => t.includes(' ' + p + ' ') || t.includes(' ' + p + 's '))) { alvo = item; break; }
+    }
+    if (!alvo) for (const [palavra, alias] of Object.entries(sinonimos)) {
+      if (t.includes(' ' + palavra + ' ') || t.includes(' ' + palavra + 's ')) { alvo = reg.find((i) => i.alias === alias); if (alvo) break; }
+    }
+    if (!alvo) return null;
+    const querMidia = /foto|imagem|imagens|audio|video|manda|mande|mostra|mostre|quero|ver\b/.test(t);
+    const querDado = /clima|tempo|dolar|euro|cambio|cep|feriado|frase|horario|hora|ip\b|pokemon|pais|livro|serie|cripto|bitcoin|bolsa|acao|selic/.test(t);
+    if (!querMidia && !querDado) return null;
+    const mEx = String(alvo.descricao || '').match(/Ex:\s*(\/\S+)/);
+    let path = mEx ? mEx[1] : '';
+    if (alvo.alias === 'gato' && qtd > 1) path = '/images/search?limit=' + qtd;
+    if (alvo.alias === 'cachorro' && qtd > 1) path = '/breeds/image/random/' + qtd;
+    if (alvo.alias === 'imagens') path = '/seed/' + Math.floor(Math.random() * 1e9) + '/800/600';
+    if (alvo.alias === 'cep') { const cep = t.replace(/\D/g, '').slice(0, 8); if (cep.length === 8) path = '/ws/' + cep + '/json/'; }
+    return { acao: 'proxy', alias: alvo.alias, path, legenda: querMidia ? 'Aqui está! ✨' : '' };
   }
   async function responder(ind) {
     let reg = []; try { reg = await carregarRegistro(); } catch { /* conversa normal sem APIs */ }
@@ -670,6 +700,20 @@
     const sys = montarSystem(escolherItens(reg, conversa), reg.filter((i) => i.tipo !== 'ia_texto' && i.tipo !== 'ia_imagem').length, reg.some((i) => i.tipo === 'ia_imagem'));
     const prov = $('chatProv').value.trim();
     const cena = []; const midias = []; const feitas = new Set(); let legenda = '';
+    // 1) pedido claro -> API direto (real, sem a IA inventar nem enrolar)
+    const ultima = [...msgs].reverse().find((m) => m.r === 'u');
+    const atalho = ultima && atalhoDireto(ultima.t, reg);
+    if (atalho) {
+      ind.set('Consultando ' + atalho.alias + '…');
+      try {
+        const ex = await executar(atalho, reg);
+        if (!ex.erro) {
+          ex.midias.forEach((m) => midias.push(m));
+          if (ex.midias.length) return { texto: atalho.legenda || 'Aqui está! ✨', midias };
+          cena.push(ex.observacao); // dado real: a IA só resume
+        }
+      } catch { /* cai pro caminho normal com a IA */ }
+    }
     for (let passo = 0; passo <= CHAT.passos; passo++) {
       const ultimo = passo === CHAT.passos;
       ind.set(passo ? 'Analisando o resultado…' : 'Pensando…');
