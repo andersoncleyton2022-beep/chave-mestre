@@ -145,4 +145,24 @@ router.get('/historico', wrap(async (req, res) => {
   res.json({ ok: true, ...(await historico.listar(limite)) });
 }));
 
+// ROBÔ TESTADOR (NOVO 20/12/2026, melhoria 5, com trava): testa os itens de
+// tempos em tempos e desativa API comum que morreu (3 rodadas seguidas),
+// reativando se voltar. TRAVA: download-youtube e os outros protegidos
+// NUNCA são desativados — só registrados. Ver lib/robo.js.
+//   POST /admin/robo/testar          -> dispara uma rodada agora (202)
+//   POST /admin/robo/testar?esperar=1 -> espera terminar e devolve o resumo
+//   GET  /admin/robo/status          -> última rodada, falhas, protegidos
+const robo = require('../lib/robo');
+router.post('/robo/testar', wrap(async (req, res) => {
+  if (req.query.esperar === '1') {
+    res.json(await robo.rodarRodada('manual'));
+    return;
+  }
+  robo.rodarRodada('manual').catch((e) => console.error('[robo] rodada manual falhou:', e.message));
+  res.status(202).json({ ok: true, iniciado: true, aviso: 'Rodada do robô iniciada. Veja GET /admin/robo/status.' });
+}));
+router.get('/robo/status', wrap(async (req, res) => {
+  res.json({ ok: true, ...(await robo.status()) });
+}));
+
 module.exports = router;

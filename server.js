@@ -101,6 +101,10 @@ store.init().then(() => {
   app.listen(cfg.PORT, () => {
     console.log(`Chave Mestra no ar na porta ${cfg.PORT} | itens: ${s.total} | persistência: ${s.modo}`);
     s.avisos.forEach((a) => console.warn('AVISO:', a));
+    // NOVO (20/12/2026, melhoria 5): robô que testa os itens de tempos em
+    // tempos, com trava — download-youtube e protegidos nunca são
+    // desativados. Ver lib/robo.js. ROBO_DESLIGAR=1 desliga o periódico.
+    require('./lib/robo').iniciar();
   });
 }).catch((e) => {
   console.error('Falha ao iniciar:', e && e.message);
