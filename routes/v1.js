@@ -10,6 +10,9 @@ const { ApiError } = require('../lib/errors');
 const { responderChat } = require('../lib/chat');
 
 const router = express.Router();
+let ultimaChamada = null;
+router.use((req, res, next) => { if (req.path !== '/ultima-chamada') ultimaChamada = { em: new Date().toISOString(), metodo: req.method, caminho: req.path, corpo: JSON.stringify(req.body || {}).slice(0, 300) }; next(); });
+router.get('/ultima-chamada', (req, res) => res.json({ ultimaChamada }));
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
 // POST /v1/ai  { prompt, provider?, model?, system?, temperature?, max_tokens? }
