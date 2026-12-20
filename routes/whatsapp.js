@@ -5,6 +5,9 @@
 const express = require('express');
 const store = require('../lib/store');
 const { responderChat } = require('../lib/chat');
+// HISTÓRICO (NOVO 20/12/2026, melhoria 3): marca a origem desta porta para o
+// registro de chamadas saber que quem chamou foi o webhook do WhatsApp.
+const historico = require('../lib/historico');
 
 const router = express.Router();
 const VERIFY = process.env.WHATSAPP_VERIFY_TOKEN || 'diamanteblack-chave-mestra';
@@ -51,6 +54,12 @@ router.post('/', async (req, res) => {
     if (!msg || !msg.from) return;
     const texto = (msg.text && msg.text.body) || '';
     if (!texto) { await enviar(msg.from, 'Manda em texto que eu respondo! 🙂'); return; }
+    // HISTÓRICO: mesma chamada de baixo, só que com a origem marcada
+    await historico.comContexto({ porta: '/webhook/whatsapp', metodo: 'POST' }, async () => {
+      const r2 = await responderChat(texto, {});
+      await enviar(msg.from, r2.text || 'Não consegui concluir esse pedido.');
+    });
+    return;
     const r = await responderChat(texto, {});
     await enviar(msg.from, r.text || 'Não consegui concluir esse pedido.');
   } catch (e) { /* sem derrubar o webhook */ }

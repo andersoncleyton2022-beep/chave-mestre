@@ -7,6 +7,11 @@ const lista = [];
 const desde = new Date().toISOString();
 let total = 0;
 
+// HISTÓRICO (NOVO 20/12/2026, melhoria 3): marca a origem da chamada (porta,
+// método e o próprio req, de onde sai o modo agente/puro) para o registro de
+// histórico saber quem chamou. Ver lib/historico.js.
+const historico = require('../lib/historico');
+
 function middleware(req, res, next) {
   const ini = Date.now();
   const caminhoOriginal = req.originalUrl.split('?')[0].slice(0, 120);
@@ -30,6 +35,8 @@ function middleware(req, res, next) {
     // aparece nos Logs do Render
     console.log(`[v1] ${reg.metodo} ${reg.caminho} -> ${reg.status} (${reg.ms}ms)${reg.motivo ? ' | ' + reg.motivo : ''}${reg.chave ? ' | ' + reg.chave : ''}`);
   });
+  // HISTÓRICO: o resto da chamada roda dentro do contexto com a origem marcada
+  return historico.comContexto({ porta: caminhoOriginal, metodo: req.method, req }, () => next());
   next();
 }
 

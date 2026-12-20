@@ -135,4 +135,14 @@ router.post('/import', wrap(async (req, res) => {
   res.json({ ok: true, modo, importados: itens.length, erros: erros.slice(0, 20), totalErros: erros.length });
 }));
 
+// HISTÓRICO (NOVO 20/12/2026, melhoria 3): últimas chamadas de IA guardadas
+// no MongoDB por 7 dias — quem chamou, qual IA respondeu, quanto demorou, se
+// caiu na reserva e por quê. Só a Chave Mestra entra (requireMaster no
+// server.js). Uso: GET /admin/historico?limite=50 (máximo 200).
+const historico = require('../lib/historico');
+router.get('/historico', wrap(async (req, res) => {
+  const limite = Math.min(200, Math.max(1, parseInt(req.query.limite, 10) || 50));
+  res.json({ ok: true, ...(await historico.listar(limite)) });
+}));
+
 module.exports = router;
