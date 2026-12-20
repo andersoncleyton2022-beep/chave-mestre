@@ -5,7 +5,7 @@
 const express = require('express');
 const cfg = require('../lib/config');
 const { safeEqual } = require('../lib/crypto');
-const { baixarYoutube } = require('../lib/baixar');
+const { baixarYoutube, baixarYoutubeArquivo } = require('../lib/baixar');
 
 const router = express.Router();
 
@@ -50,7 +50,13 @@ router.get('/', async (req, res) => {
   }
   try {
     let direto = '';
-    if (/(youtube\.com|youtu\.be)/i.test(link)) direto = await baixarYoutube(link).catch(() => '');
+    // NOVO (20/12/2026): YouTube baixa o arquivo de verdade e devolve o link da
+    // própria Chave Mestra (o link do Google recusava o bot com 403).
+    if (/(youtube\.com|youtu\.be)/i.test(link)) {
+      const arquivo = await baixarYoutubeArquivo(link).catch(() => null);
+      if (arquivo) direto = 'https://chave-mestre.onrender.com/midia-arquivo/' + arquivo.id + '.mp4';
+    }
+    if (!direto && /(youtube\.com|youtu\.be)/i.test(link)) direto = await baixarYoutube(link).catch(() => '');
     if (!direto && /tiktok\.com/i.test(link)) direto = await viaTikwm(link).catch(() => '');
     if (!direto && /(twitter\.com|x\.com)/i.test(link)) direto = await viaFxTwitter(link).catch(() => '');
     if (!direto) direto = await viaFreeApi(link).catch(() => '');

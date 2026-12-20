@@ -65,6 +65,9 @@ app.use((req, res, next) => {
 
 app.use('/webhook/whatsapp', express.json({ limit: cfg.BODY_LIMIT }), require('./routes/whatsapp'));
 app.get('/midia/:id', (req, res) => { const m = require('./lib/midias').pegar(req.params.id); if (!m) return res.status(404).send('expirou'); res.setHeader('Content-Type', m.mime); return res.send(m.buffer); });
+// NOVO (20/12/2026): arquivo de vídeo baixado de verdade, servido em pedaços do disco
+// (sendFile usa stream; nada de arquivo inteiro na memória). Expira em 2 horas.
+app.get('/midia-arquivo/:id', (req, res) => { const a = require('./lib/baixar').pegarArquivo(req.params.id); if (!a) return res.status(404).send('expirou'); res.setHeader('Content-Type', a.mime); res.setHeader('Content-Length', a.tamanho); return res.sendFile(a.caminho); });
 app.use('/download', rateLimit(), require('./routes/download'));
 app.use('/v1', diag.middleware, cors, rateLimit(), requireApi, express.json({ limit: cfg.BODY_LIMIT }), require('./routes/v1'));
 app.use('/admin', rateLimit(), requireMaster, express.json({ limit: cfg.ADMIN_BODY_LIMIT }), require('./routes/admin'));
