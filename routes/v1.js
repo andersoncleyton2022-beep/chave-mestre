@@ -35,13 +35,54 @@ router.post('/ai', wrap(async (req, res) => {
 // Chave Mestra inteira (IA traduz ao vivo + APIs cadastradas).
 // URL base: https://chave-mestre.onrender.com/v1  chave: MASTER_KEY
 router.get('/models', (req, res) => res.json({ object: 'list', data: [{ id: 'chave-mestra', object: 'model', owned_by: 'diamanteblack' }] }));
+// ---- Como o /chat/completions decide o que fazer (para NÃO atrapalhar o que o bot já faz) ----
+// "agente": a IA entende o pedido, chama as APIs cadastradas e devolve o resultado (conversa de grupo).
+// "puro":   repassa o pedido para a IA de texto cadastrada como ela é, sem ferramentas — é o que
+//           o bot precisa nas tarefas internas dele (escolher comando em JSON, resumos, traduções...).
+// Regra automática: o Diamante Bot manda a conversa de grupo como "[Nome]: mensagem" => agente.
+// Qualquer outra coisa => puro. Dá para forçar com o campo "model" (chave-mestra-agente /
+// chave-mestra-puro) ou com a variável COMPLETIONS_MODE (auto | agent | plain) no Render.
+const ASSINATURA_CONVERSA = /^\s*\[[^\]\n]{1,80}\]:\s/;
+function decidirModo(prompt, b) {
+  const env = String(process.env.COMPLETIONS_MODE || 'auto').toLowerCase();
+  if (env === 'agent') return 'agente';
+  if (env === 'plain') return 'puro';
+  const m = String(b.model || '').toLowerCase();
+  if (m === 'chave-mestra-agente') return 'agente';
+  if (m === 'chave-mestra-puro') return 'puro';
+  return ASSINATURA_CONVERSA.test(prompt) ? 'agente' : 'puro';
+}
+const textoDe = (m) => (typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.map((c) => c.text || '').join(' ') : '');
+
+async function gerarPuro(msgs, b) {
+  const sistema = msgs.find((m) => m && m.role === 'system');
+  const conversa = msgs.filter((m) => m && (m.role === 'user' || m.role === 'assistant'));
+  const prompt = conversa.length <= 1
+    ? textoDe(conversa[0] || {})
+    : conversa.map((m) => (m.role === 'user' ? 'Usuário: ' : 'Assistente: ') + textoDe(m)).join('\n') + '\nAssistente:';
+  // "model" só escolhe provedor se for o apelido (ou grupo) de uma IA de texto cadastrada
+  const nome = String(b.model || '').toLowerCase();
+  const ehProvedor = nome && store.all().some((i) => i.type === 'ia_texto' && i.enabled !== false && (i.alias === nome || i.group === nome));
+  const r = await providers.generateText(ehProvedor ? nome : undefined, {
+    prompt: reqString(prompt, 'messages'),
+    system: sistema ? textoDe(sistema) : undefined,
+    temperature: optNumber(b.temperature, 0, 2, 'temperature'),
+    max_tokens: optInt(b.max_tokens, 1, 64000, 'max_tokens'),
+  });
+  return r.text || '';
+}
+
 router.post('/chat/completions', wrap(async (req, res) => {
   const b = req.body || {};
   const msgs = Array.isArray(b.messages) ? b.messages : [];
   const ultima = [...msgs].reverse().find((m) => m && m.role === 'user');
-  const texto = (m) => typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.map((c) => c.text || '').join(' ') : '';
-  const prompt = ultima ? texto(ultima) : reqString(b.prompt, 'prompt');
-  const historico = msgs.slice(0, -1).map((m) => ({ r: m.role === 'user' ? 'u' : 'a', t: texto(m) }));
+  const prompt = ultima ? textoDe(ultima) : reqString(b.prompt, 'prompt');
+  const historico = msgs.slice(0, -1).filter((m) => m && (m.role === 'user' || m.role === 'assistant')).map((m) => ({ r: m.role === 'user' ? 'u' : 'a', t: textoDe(m) }));
+  const modo = decidirModo(prompt, b);
+  req.modoChat = modo;
+  res.setHeader('X-Chave-Mestra-Modo', modo);
+  const gerar = async () => (modo === 'agente' ? (await responderChat(prompt, { historico })).text || '' : gerarPuro(msgs.length ? msgs : [{ role: 'user', content: prompt }], b));
+
   const id = 'chatcmpl-chave-mestra-' + Date.now();
   const criado = Math.floor(Date.now() / 1000);
   const modelo = b.model || 'chave-mestra';
@@ -58,8 +99,7 @@ router.post('/chat/completions', wrap(async (req, res) => {
     const ping = setInterval(() => res.write(': ping\n\n'), 5000);
     const chunk = (delta, fim) => `data: ${JSON.stringify({ id, object: 'chat.completion.chunk', created: criado, model: modelo, choices: [{ index: 0, delta, finish_reason: fim || null }] })}\n\n`;
     try {
-      const r = await responderChat(prompt, { historico });
-      res.write(chunk({ role: 'assistant', content: r.text || '' }));
+      res.write(chunk({ role: 'assistant', content: await gerar() }));
     } catch (e) {
       res.write(chunk({ role: 'assistant', content: 'Ops, não consegui responder agora: ' + e.message }));
     }
@@ -69,11 +109,11 @@ router.post('/chat/completions', wrap(async (req, res) => {
     return res.end();
   }
 
-  const r = await responderChat(prompt, { historico });
+  const texto = await gerar();
   res.json({
     id, object: 'chat.completion', created: criado,
     model: modelo,
-    choices: [{ index: 0, message: { role: 'assistant', content: r.text || '' }, finish_reason: 'stop' }],
+    choices: [{ index: 0, message: { role: 'assistant', content: texto }, finish_reason: 'stop' }],
     usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
   });
 }));

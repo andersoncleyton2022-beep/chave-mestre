@@ -23,6 +23,7 @@ function middleware(req, res, next) {
       chave: c ? `veio por "${c.origem}"${c.tamanho ? `, ${c.tamanho} caracteres, começa com "${c.comeca}"` : ''}` : undefined,
       motivo: req.motivoRecusa || undefined,
       stream: req.body && req.body.stream === true ? true : undefined,
+      modo: req.modoChat || undefined, // agente (usa as APIs) ou puro (só a IA)
     };
     lista.unshift(reg);
     if (lista.length > MAX) lista.pop();
