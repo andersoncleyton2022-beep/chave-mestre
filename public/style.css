@@ -95,3 +95,8 @@ dialog.lb::backdrop{background:#000}
 .myt{width:100%;aspect-ratio:16/9;border:0;border-radius:12px;background:#000}
 .mnome{font-size:.85em;margin-top:4px;opacity:.85}
 .chatanexo{display:flex;align-items:center;gap:8px;background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:6px 10px;margin-bottom:8px;font-size:.9rem}.chatanexo img{width:44px;height:44px;object-fit:cover;border-radius:8px}.chatanexo audio{height:36px;max-width:200px}.chatanexo button{margin-left:auto;padding:6px 10px}
+
+/* NOVO (20/12/2026): página /docs (melhoria 7) */
+.md h1{font-size:1.3rem;margin:.6em 0 .3em}
+.md .card h2 code{color:var(--ac);font-size:.95rem;word-break:break-all}
+.md .card p{margin:.35em 0}

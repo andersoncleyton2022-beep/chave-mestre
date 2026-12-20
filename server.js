@@ -72,6 +72,10 @@ app.use('/download', rateLimit(), require('./routes/download'));
 app.use('/v1', diag.middleware, cors, rateLimit(), requireApi, express.json({ limit: cfg.CHAT_BODY_LIMIT }), require('./routes/v1'));
 app.use('/admin', rateLimit(), requireMaster, express.json({ limit: cfg.ADMIN_BODY_LIMIT }), require('./routes/admin'));
 
+// NOVO (20/12/2026): página de documentação (melhoria 7) — casa/porta/
+// chave e cada porta com exemplo pronto, sem nenhuma chave real.
+app.get('/docs', (req, res) => res.type('html').send(require('./lib/docs').paginaDocs(req.get('host'))));
+
 // Ícones do PWA: PNG de verdade servido da lib (ver lib/icones-pwa.js)
 app.get('/icons/:nome', require('./lib/icones-pwa').servirIcone);
 

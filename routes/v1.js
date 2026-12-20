@@ -249,4 +249,19 @@ router.get('/registry', (req, res) => {
   res.json({ ok: true, total: itens.length, itens });
 });
 
+// NOVO (20/12/2026): GET /v1/capacidades — "o que sei fazer" ao vivo
+// (melhoria 7). Total, categorias com contagem, lista resumida por
+// categoria e as portas, sem nenhuma chave de item no retorno.
+// Só a MASTER_KEY abre (chave-filha usa o /v1/registry).
+router.get('/capacidades', (req, res) => {
+  const cfg = require('../lib/config');
+  const { safeEqual } = require('../lib/crypto');
+  const auth = String(req.headers.authorization || '').trim();
+  const chave = String(req.headers['x-master-key'] || (auth.match(/^Bearer\s+(.+)$/i) || [])[1] || '').trim();
+  if (!chave || !safeEqual(chave, cfg.MASTER_KEY)) {
+    throw new ApiError(401, 'Esta porta só abre com a MASTER_KEY (header x-master-key ou Authorization: Bearer).', 'nao_autorizado');
+  }
+  res.json(require('../lib/docs').resumoCapacidades(store.all()));
+});
+
 module.exports = router;
