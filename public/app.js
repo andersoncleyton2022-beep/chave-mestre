@@ -152,8 +152,13 @@
     const body = { type: F.type.value, format: F.format.value, baseUrl: F.url.value.trim(), authType: F.auth.value, authName: F.authName.value.trim(), model: F.model.value.trim(), group: F.group.value.trim(), description: F.desc.value.trim(), enabled: F.enabled.checked };
     if (F.key.value.trim()) body.apiKey = F.key.value.trim();
     try {
-      await api('/admin/items/' + encodeURIComponent(alias), { method: 'PUT', body });
-      $('dlg').close(); toast('Salvo ✓'); carregarItens(true); carregarStats();
+      const salvo = await api('/admin/items/' + encodeURIComponent(alias), { method: 'PUT', body });
+      $('dlg').close();
+      // NOVO (fila de desejos): API nova pode resolver pedido anotado.
+      toast(salvo.desejosParecidos && salvo.desejosParecidos.length
+        ? `Salvo ✓ — ${salvo.desejosParecidos.length} desejo(s) parecido(s) na aba Desejos, marque "Já cadastrei"`
+        : 'Salvo ✓');
+      carregarItens(true); carregarStats();
     } catch (e) { $('fMsg').textContent = e.message; $('fMsg').className = 'msg bad'; }
   };
 
@@ -171,6 +176,10 @@
       card.appendChild(el('p', { class: 'muted', text: `Apelido: ${r.item ? r.item.alias : s.alias} · tipo: ${s.type} · formato: ${s.format} · chave via: ${s.authType}${s.authName ? ' (' + s.authName + ')' : ''}${s.model ? ' · modelo: ' + s.model : ''}` }));
     }
     if (r.teste) card.appendChild(el('p', { class: 'muted', text: `Teste: status ${r.teste.status} em ${r.teste.ms} ms` }));
+    // NOVO (fila de desejos): sugere marcar resolvidos os pedidos parecidos.
+    if (r.desejosParecidos && r.desejosParecidos.length) {
+      card.appendChild(el('p', { class: 'warn', text: `💭 ${r.desejosParecidos.length} desejo(s) parecido(s) na fila: ${r.desejosParecidos.map((d) => '"' + d.exemplo + '"').join(', ')} — abra a aba Desejos e toque em "Já cadastrei".` }));
+    }
     if (r.modelos && r.modelos.length) card.appendChild(el('p', { class: 'muted small-text', text: 'Modelos vistos: ' + r.modelos.slice(0, 12).join(', ') }));
     card.appendChild(el('pre', { class: 'log', text: (r.passos || []).join('\n') || '(sem passos)' }));
     if (r.amostra) card.appendChild(el('pre', { class: 'log', text: 'Amostra da resposta:\n' + r.amostra }));
@@ -549,6 +558,7 @@
       + '- Não peça esclarecimento quando uma API cadastrada pode tentar: monte a ação com o termo traduzido. Se a API devolver erro, aí sim explique ou tente outro caminho.\n'
       + '- Ao receber [Resultado ...], responda com os dados REAIS, formatados: **título** na primeira linha e uma lista curta com o essencial. Nunca invente o que não está no resultado. Se deu erro, explique em uma frase ou tente outro caminho.\n'
       + '- Se a pergunta não precisa de API (conversa, explicação), responda direto, sem JSON.\n'
+      + '- SEM API: se o pedido precisa de dado atual/de fora, mídia ou consulta específica e NENHUMA API da lista serve (e você não pode responder com certeza do seu conhecimento), responda SOMENTE {"acao":"sem_api"}. O pedido fica anotado na fila de desejos. Não use para conversa nem para o que você sabe.\n'
       + (temImagem ? '- Para CRIAR uma imagem nova que as APIs não têm (ex.: "desenhe um dragão azul"), responda só com {"acao":"imagem","prompt":"descrição detalhada em inglês"}. Para foto de algo que uma API de fotos cobre, use a API.\n' : '- Não há gerador de imagens: não use "acao":"imagem".\n')
       + `\nAPIs CADASTRADAS (${itens.length}${total > itens.length ? ' mais parecidas de ' + total : ''}):\n` + (linhas || '(nenhuma ainda)');
   }
@@ -673,6 +683,10 @@
     else dados = JSON.stringify(podar(r.body)).slice(0, 6000);
     return {
       midias,
+      // NOVO (fila de desejos): como a API respondeu (erro / sem dado útil).
+      okHttp: r.ok,
+      vazio: r.ok && !midias.length && (!dados || dados === '[]' || dados === '{}' || dados === 'null'
+        || (/não (encontrado|achei)|not found|sem resultados/i.test(dados) && dados.length < 300)),
       pequeno: r.ok && dados.length < 800,
       soMidia: !!(r.bodyBase64 || /^(image|audio|video)\//i.test(ct)),
       observacao: `[Resultado ${item.alias} — status ${r.status}${r.ok ? '' : ' (ERRO)'}${midias.length ? '; ' + midias.length + ' mídia(s) já exibida(s) ao usuário' : ''}] ${dados}`,
@@ -703,6 +717,14 @@
     const sys = montarSystem(escolherItens(reg, conversa, 14), reg.filter((i) => i.tipo !== 'ia_texto' && i.tipo !== 'ia_imagem').length, reg.some((i) => i.tipo === 'ia_imagem'));
     const prov = $('chatProv').value.trim();
     const cena = []; const midias = []; const feitas = new Set(); let legenda = '';
+    // NOVO (fila de desejos): pedido não atendido no chat do painel anota
+    // em segundo plano (origem painel), sem atrasar nem quebrar a resposta.
+    let falhaDesejo = null; let sucessoApi = false;
+    const anotarDesejo = (motivo, tentou) => {
+      const pedido = ultima && ultima.t;
+      if (!pedido || anexo) return; // com anexo não anota (só texto do pedido)
+      api('/admin/desejos/anotar', { method: 'POST', body: { pedido, motivo, tentou, origem: 'painel' } }).catch(() => {});
+    };
     const anexo = anexoPendente; // foto/áudio que a pessoa anexou nesta pergunta
     // Sem pedido gravado: a IA traduz o pedido ao vivo pra API certa.
     const ultima = [...msgs].reverse().find((m) => m.r === 'u');
@@ -716,13 +738,23 @@
       if (prov) body.provider = prov;
       // anexo vai só na 1ª chamada: quem responde é a IA multimodal (Gemini)
       if (anexo && passo === 0) body.midias = [{ tipo: anexo.tipo, mime: anexo.mime, base64: anexo.base64 }];
-      const r = await api('/v1/ai', { method: 'POST', body });
+      let r;
+      try { r = await api('/v1/ai', { method: 'POST', body }); }
+      catch (e) { anotarDesejo('ia_falhou'); throw e; } // NOVO (fila de desejos)
       const acao = ultimo ? null : extrairAcao(r.text);
+      if (acao && acao.acao === 'sem_api') { // NOVO (fila de desejos)
+        anotarDesejo('sem_api');
+        return { texto: 'Ainda não tenho uma API cadastrada pra isso. Anotei na fila de desejos (aba Desejos) pra cadastrar depois. 🙏', midias };
+      }
       if (!acao) {
         const parecePedidoApi = ultima && /\b(foto|imagem|video|audio|clima|tempo|cep|dolar|euro|cambio|piada|letra|gato|cachorro|pokemon|feriado|frase|livro|serie|filme|cripto|bitcoin|bolsa|horario|youtube|musica|noticia)\b/.test(norm(ultima.t));
         if (parecePedidoApi && !anexo && !cena.length && !midias.length && passo < CHAT.passos) {
           cena.push('[Instrução] Esse pedido pede dado ou mídia de uma API cadastrada. Responda SOMENTE com o JSON da ação, escolhendo a API certa da lista e traduzindo o termo específico do usuário pro formato dela (não reuse os valores do exemplo). Não peça esclarecimento e não responda de memória.');
           continue;
+        }
+        if (!sucessoApi && !midias.length) { // NOVO (fila de desejos)
+          if (falhaDesejo) anotarDesejo(falhaDesejo.motivo, falhaDesejo.tentou);
+          else if (parecePedidoApi && cena.length) anotarDesejo('sem_api');
         }
         return { texto: limparResposta(r.text) || legenda || (midias.length ? 'Aqui está! ✨' : 'Não consegui concluir esse pedido.'), midias };
       }
@@ -733,13 +765,27 @@
       ind.set(acao.acao === 'imagem' ? 'Gerando a imagem…' : `Consultando ${acao.alias}…`);
       try {
         const ex = await executar(acao, reg);
-        if (ex.erro) { cena.push('[Erro] ' + ex.erro); continue; }
+        if (ex.erro) {
+          falhaDesejo = { // NOVO (fila de desejos)
+            motivo: /não existe|não cadastrad/i.test(ex.erro) ? 'sem_api'
+              : /não achei/i.test(ex.erro) ? 'sem_resultado' : 'api_falhou',
+            tentou: acao.alias || acao.acao,
+          };
+          cena.push('[Erro] ' + ex.erro); continue;
+        }
+        if (ex.okHttp === false) falhaDesejo = { motivo: 'api_falhou', tentou: acao.alias };
+        else if (ex.vazio) falhaDesejo = { motivo: 'sem_resultado', tentou: acao.alias };
+        else { sucessoApi = true; falhaDesejo = null; }
         ex.midias.forEach((m) => { if (!midias.some((x) => x.url === m.url)) midias.push(m); });
         if (acao.legenda) legenda = String(acao.legenda).slice(0, 300);
         cena.push(ex.observacao);
         if (ex.midias.length && ex.pequeno && (legenda || ex.soMidia)) return { texto: legenda || 'Aqui está! ✨', midias }; // atalho: mídia pronta, sem 2ª chamada à IA
-      } catch (e) { cena.push('[Erro] ' + e.message); }
+      } catch (e) {
+        falhaDesejo = { motivo: 'api_falhou', tentou: acao.alias || acao.acao }; // NOVO (fila de desejos)
+        cena.push('[Erro] ' + e.message);
+      }
     }
+    if (!sucessoApi && !midias.length) anotarDesejo(falhaDesejo ? falhaDesejo.motivo : 'sem_api', falhaDesejo && falhaDesejo.tentou);
     return { texto: legenda || 'Não consegui concluir esse pedido.', midias };
   }
 
@@ -887,6 +933,78 @@
       $('impTxt').value = ''; carregarItens(true); carregarStats();
     } catch (e) { $('impMsg').textContent = e.message; $('impMsg').className = 'msg bad'; }
   };
+
+  // ---------- fila de desejos (NOVO 20/12/2026, ordem de serviço Parte 1) ----------
+  const ROTULO_MOTIVO = {
+    sem_api: 'sem API cadastrada', api_falhou: 'API falhou',
+    sem_resultado: 'API sem resultado', ia_falhou: 'IA falhou',
+  };
+  async function carregarDesejos() {
+    const box = $('desejosLista');
+    if (!box) return;
+    box.textContent = 'Carregando...';
+    const q = new URLSearchParams();
+    if ($('desejosMotivo').value) q.set('motivo', $('desejosMotivo').value);
+    if ($('desejosOrigem').value) q.set('origem', $('desejosOrigem').value);
+    if ($('desejosPeriodo').value) q.set('periodo', $('desejosPeriodo').value);
+    if ($('desejosStatus').value) q.set('status', $('desejosStatus').value);
+    try {
+      const r = await api('/admin/desejos?' + q.toString());
+      // filtro de origem se preenche sozinho com as origens que já pediram
+      const sel = $('desejosOrigem'); const atual = sel.value;
+      sel.textContent = '';
+      sel.appendChild(el('option', { value: '', text: 'Todas' }));
+      (r.origens || []).forEach((o) => sel.appendChild(el('option', { value: o, text: o })));
+      sel.value = atual;
+      box.textContent = '';
+      if (r.aviso) box.appendChild(el('p', { class: 'muted small-text', text: '⚠ ' + r.aviso }));
+      if (!r.desejos.length) {
+        box.appendChild(el('p', { class: 'muted', text: 'Nenhum desejo aqui. Quando pedirem algo que a Chave Mestra não sabe fazer, aparece nesta lista. 🎉' }));
+        return;
+      }
+      r.desejos.forEach((d) => {
+        const quando = new Date(d.ultima).toLocaleString('pt-BR');
+        const detalhe = [
+          ROTULO_MOTIVO[d.motivo] || d.motivo,
+          d.tentou && 'tentou: ' + d.tentou,
+          'origem: ' + d.origem,
+          'última vez: ' + quando,
+          d.status !== 'aberto' && d.status,
+        ].filter(Boolean).join(' · ');
+        const mudar = (status, msg) => async (ev) => {
+          const btn = ev.target; btn.disabled = true;
+          try {
+            await api('/admin/desejos/' + encodeURIComponent(d.id) + '/status', { method: 'POST', body: { status } });
+            toast(msg); carregarDesejos();
+          } catch (e) { toast(e.message); btn.disabled = false; }
+        };
+        box.appendChild(el('div', { class: 'item' },
+          el('div', { class: 'head' },
+            el('strong', { text: d.exemplo || d.texto }),
+            el('span', { class: 'badge', text: d.vezes + (d.vezes === 1 ? ' vez' : ' vezes') })),
+          el('div', { class: 'url', text: detalhe }),
+          el('div', { class: 'acts' },
+            el('button', { class: 'small', text: '✓ Já cadastrei', onclick: mudar('resolvido', 'Marcado como resolvido ✓') }),
+            el('button', { class: 'small ghost', text: 'Ignorar', onclick: mudar('ignorado', 'Ignorado') }),
+            // Botão preparado: a busca na web é a Parte 2, ainda não existe.
+            el('button', { class: 'small ghost', text: '🔎 Procurar API grátis', onclick: async (ev) => {
+              const btn = ev.target; btn.disabled = true;
+              try {
+                const rr = await api('/admin/desejos/' + encodeURIComponent(d.id) + '/procurar', { method: 'POST' });
+                toast(rr.aviso || 'Busca ainda não disponível.');
+              } catch (e) { toast(e.message); }
+              btn.disabled = false;
+            } }))));
+      });
+    } catch (e) { box.textContent = ''; box.appendChild(el('p', { class: 'muted', text: 'Não consegui carregar os desejos: ' + e.message })); }
+  }
+  $('desejosBtn').onclick = () => carregarDesejos();
+  ['desejosMotivo', 'desejosOrigem', 'desejosPeriodo', 'desejosStatus']
+    .forEach((id) => $(id).addEventListener('change', () => carregarDesejos()));
+  $('tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-tab]');
+    if (b && b.dataset.tab === 'desejos') carregarDesejos();
+  });
 
   function carregarTudo() { carregarItens(true).catch((e) => toast(e.message)); carregarStats(); }
 

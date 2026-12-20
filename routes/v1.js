@@ -93,7 +93,7 @@ router.post('/chat/completions', wrap(async (req, res) => {
   res.setHeader('X-Chave-Mestra-Modo', modo);
   const midiasEntrada = midiasDe(ultima);
   const gerar = async () => (modo === 'agente'
-    ? (await responderChat(prompt.replace(/^\s*\[[^\]\n]{1,80}\]:\s*/, '') || 'Descreva o que tem nesta mídia.', { midiasEntrada })).text || ''
+    ? (await responderChat(prompt.replace(/^\s*\[[^\]\n]{1,80}\]:\s*/, '') || 'Descreva o que tem nesta mídia.', { midiasEntrada, origem: 'Diamante Bot' })).text || '' // NOVO (fila de desejos): origem
     : gerarPuro(msgs.length ? msgs : [{ role: 'user', content: prompt }], b, midiasEntrada));
 
   const id = 'chatcmpl-chave-mestra-' + Date.now();
@@ -151,7 +151,7 @@ router.post('/chat', wrap(async (req, res) => {
     const mensagem = b.query.message.trim();
     if (!mensagem) return res.json({ replies: [] });
     try {
-      const r = await responderChat(mensagem, {});
+      const r = await responderChat(mensagem, { origem: 'AutoResponder' }); // NOVO (fila de desejos): origem
       const texto = String(r.text || '').trim() || 'Não consegui concluir esse pedido.';
       return res.json({ replies: [{ message: texto }] });
     } catch (e) {
@@ -165,6 +165,9 @@ router.post('/chat', wrap(async (req, res) => {
     ? 'O que diz este áudio? Transcreva e responda.' : 'O que tem nesta foto? Descreva.';
   const mensagem = reqString(b.prompt || b.mensagem || b.message || b.texto || (midiasEntrada.length ? padrao : ''), 'prompt');
   const r = await responderChat(mensagem, {
+    // NOVO (fila de desejos): projeto que chamou pode se identificar em
+    // "origem"/"projeto" no corpo ou no header x-origem (só o nome).
+    origem: optString(b.origem || b.projeto || req.headers['x-origem'], 'origem', 60),
     provider: optString(b.provider, 'provider', 100),
     historico: Array.isArray(b.historico) ? b.historico : undefined,
     midiasEntrada,

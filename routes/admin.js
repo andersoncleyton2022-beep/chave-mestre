@@ -7,6 +7,7 @@ const { sanitizeItem, publicItem, normalizeAlias } = require('../lib/items');
 const { optString } = require('../lib/validate');
 const { ApiError } = require('../lib/errors');
 const backup = require('../lib/backup'); // NOVO (melhoria 8): backup com desfazer, ver lib/backup.js
+const desejos = require('../lib/desejos'); // NOVO (ordem de serviço, Parte 1): fila de desejos, ver lib/desejos.js
 
 const router = express.Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -57,7 +58,10 @@ router.put('/items/:alias', wrap(async (req, res) => {
   const anterior = store.getEditable(alias) || null;
   await backup.guardar(alias, anterior ? 'editado' : 'criado', anterior);
   await store.upsert(item);
-  res.json({ ok: true, item: publicItem(item) });
+  // NOVO (fila de desejos): API nova pode resolver pedido anotado — sugere
+  // os desejos abertos parecidos para o dono marcar "Já cadastrei".
+  const desejosParecidos = anterior ? [] : await desejos.parecidosComItem(item);
+  res.json({ ok: true, item: publicItem(item), ...(desejosParecidos.length ? { desejosParecidos } : {}) });
 }));
 
 router.delete('/items/:alias', wrap(async (req, res) => {
@@ -95,6 +99,7 @@ async function analisarESalvar({ url, apiKey, hint, alias, group, description },
     await store.upsert(item);
     r.salvo = true;
     r.item = publicItem(item);
+    r.desejosParecidos = await desejos.parecidosComItem(item); // NOVO (fila de desejos)
   }
   return r;
 }
@@ -121,7 +126,7 @@ router.post('/bulk', wrap(async (req, res) => {
     if (!url) return { linha: mostra, ok: false, motivo: 'Linha sem URL (precisa começar com http:// ou https://).' };
     try {
       const r = await analisarESalvar({ url, apiKey: key, hint: b.hint, group: b.grupo }, true);
-      return { linha: mostra, ok: r.ok, salvo: r.salvo, alias: r.item && r.item.alias, duplicado: r.duplicado, tipo: r.tipo, motivo: r.motivo || r.nota };
+      return { linha: mostra, ok: r.ok, salvo: r.salvo, alias: r.item && r.item.alias, duplicado: r.duplicado, tipo: r.tipo, motivo: r.motivo || r.nota, desejosParecidos: r.desejosParecidos }; // NOVO (fila de desejos)
     } catch (e) { return { linha: mostra, ok: false, motivo: e.message }; }
   });
   res.json({ ok: true, resultados: results });
@@ -227,6 +232,48 @@ router.get('/backups', wrap(async (req, res) => {
 }));
 router.post('/backups/:id/restaurar', wrap(async (req, res) => {
   res.json({ ok: true, ...(await backup.restaurar(req.params.id)) });
+}));
+
+// FILA DE DESEJOS (NOVO 20/12/2026, ordem de serviço Parte 1): pedidos que
+// a Chave Mestra não soube atender, agrupados e ordenados por vezes, para
+// o dono saber qual API cadastrar a seguir. Só a Chave Mestra entra
+// (requireMaster no server.js). Ver lib/desejos.js.
+//   GET  /admin/desejos?motivo=&origem=&status=&periodo=7 -> ranking
+//   POST /admin/desejos/:id/status {status}               -> resolvido/ignorado/aberto
+//   POST /admin/desejos/anotar {pedido,motivo,tentou}     -> painel anota (chat do painel)
+//   POST /admin/desejos/:id/procurar                      -> Parte 2 (busca na web), ainda não existe
+router.get('/desejos', wrap(async (req, res) => {
+  res.json({ ok: true, ...(await desejos.listar({
+    motivo: req.query.motivo, origem: req.query.origem,
+    status: req.query.status, periodo: req.query.periodo, limite: req.query.limite,
+  })) });
+}));
+router.post('/desejos/anotar', wrap(async (req, res) => {
+  const b = req.body || {};
+  if (!String(b.pedido || '').trim()) throw new ApiError(400, 'Faltou o "pedido".', 'campo_invalido');
+  if (b.motivo && !desejos.MOTIVOS.includes(b.motivo)) throw new ApiError(400, 'Motivo inválido. Use: ' + desejos.MOTIVOS.join(', ') + '.', 'campo_invalido');
+  // Anota em segundo plano, igual ao chat: responder não espera o banco.
+  desejos.anotar({ pedido: b.pedido, motivo: b.motivo || 'sem_api', tentou: b.tentou, origem: b.origem || 'painel' });
+  res.json({ ok: true, anotado: true });
+}));
+router.post('/desejos/:id/status', wrap(async (req, res) => {
+  const status = req.body && req.body.status;
+  if (!desejos.STATUS.includes(status)) throw new ApiError(400, 'Status inválido. Use: ' + desejos.STATUS.join(', ') + '.', 'campo_invalido');
+  const desejo = await desejos.mudarStatus(req.params.id, status);
+  if (!desejo) throw new ApiError(404, 'Desejo não encontrado.', 'nao_encontrado');
+  res.json({ ok: true, desejo });
+}));
+router.post('/desejos/:id/procurar', wrap(async (req, res) => {
+  const { desejos: lista } = await desejos.listar({ limite: 500 });
+  const desejo = lista.find((d) => d.id === String(req.params.id));
+  if (!desejo) throw new ApiError(404, 'Desejo não encontrado.', 'nao_encontrado');
+  // A busca na web é a Parte 2 da ordem de serviço e ainda não existe:
+  // o botão já fica preparado e responde isso, sem quebrar nada.
+  res.json({
+    ok: true, disponivel: false, resultados: [],
+    consulta: 'free API ' + desejo.texto,
+    aviso: 'A busca na web vem na Parte 2 da ordem de serviço. Por enquanto, cadastre a API na mão e toque em "Já cadastrei".',
+  });
 }));
 
 module.exports = router;

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b0d12">
   <title>Chave Mestra</title>
-  <link rel="stylesheet" href="style.css?v=17">
+  <link rel="stylesheet" href="style.css?v=18">
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
@@ -41,6 +41,7 @@
     <button data-tab="massa">Em massa</button>
     <button data-tab="chat">Chat IA</button>
     <button data-tab="backup">Backup</button>
+    <button data-tab="desejos">Desejos</button>
   </nav>
 
   <!-- ITENS -->
@@ -117,6 +118,45 @@
     </div>
   </section>
 
+  <!-- DESEJOS (NOVO 20/12/2026, ordem de serviço Parte 1): o que pediram
+       e a Chave Mestra não soube fazer, ranking do mais pedido. -->
+  <section id="tab-desejos" class="tab" hidden>
+    <div class="card">
+      <h2>💭 Fila de desejos</h2>
+      <p class="muted">Pedidos que a Chave Mestra <b>não soube atender</b>, do mais pedido pro menos. É o mapa de qual API cadastrar a seguir.</p>
+      <div class="grid2">
+        <div><label>Motivo</label>
+          <select id="desejosMotivo">
+            <option value="">Todos</option>
+            <option value="sem_api">Sem API cadastrada</option>
+            <option value="api_falhou">API falhou</option>
+            <option value="sem_resultado">API sem resultado</option>
+            <option value="ia_falhou">IA falhou</option>
+          </select></div>
+        <div><label>Origem</label>
+          <select id="desejosOrigem"><option value="">Todas</option></select></div>
+      </div>
+      <div class="grid2">
+        <div><label>Período</label>
+          <select id="desejosPeriodo">
+            <option value="">Tudo</option>
+            <option value="1">Hoje (24h)</option>
+            <option value="7">7 dias</option>
+            <option value="30">30 dias</option>
+          </select></div>
+        <div><label>Situação</label>
+          <select id="desejosStatus">
+            <option value="aberto">Abertos</option>
+            <option value="">Todos</option>
+            <option value="resolvido">Resolvidos</option>
+            <option value="ignorado">Ignorados</option>
+          </select></div>
+      </div>
+      <button id="desejosBtn" class="ghost small">Atualizar lista</button>
+      <div id="desejosLista"></div>
+    </div>
+  </section>
+
   <!-- BACKUP -->
   <section id="tab-backup" class="tab" hidden>
     <div class="card">
@@ -183,7 +223,7 @@
 </dialog>
 
 <div id="toast" class="toast" hidden></div>
-<script src="app.js?v=17"></script>
+<script src="app.js?v=18"></script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {

@@ -56,7 +56,7 @@ router.post('/', async (req, res) => {
     if (!texto) { await enviar(msg.from, 'Manda em texto que eu respondo! 🙂'); return; }
     // HISTÓRICO: mesma chamada de baixo, só que com a origem marcada
     await historico.comContexto({ porta: '/webhook/whatsapp', metodo: 'POST' }, async () => {
-      const r2 = await responderChat(texto, {});
+      const r2 = await responderChat(texto, { origem: 'WhatsApp (Meta)' }); // NOVO (fila de desejos): origem
       await enviar(msg.from, r2.text || 'Não consegui concluir esse pedido.');
     });
     return;
