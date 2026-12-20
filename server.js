@@ -64,6 +64,7 @@ app.use((req, res, next) => {
 });
 
 app.use('/webhook/whatsapp', express.json({ limit: cfg.BODY_LIMIT }), require('./routes/whatsapp'));
+app.use('/download', rateLimit(), require('./routes/download'));
 app.use('/v1', diag.middleware, cors, rateLimit(), requireApi, express.json({ limit: cfg.BODY_LIMIT }), require('./routes/v1'));
 app.use('/admin', rateLimit(), requireMaster, express.json({ limit: cfg.ADMIN_BODY_LIMIT }), require('./routes/admin'));
 

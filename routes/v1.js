@@ -81,7 +81,7 @@ router.post('/chat/completions', wrap(async (req, res) => {
   const modo = decidirModo(prompt, b);
   req.modoChat = modo;
   res.setHeader('X-Chave-Mestra-Modo', modo);
-  const gerar = async () => (modo === 'agente' ? (await responderChat(prompt, { historico })).text || '' : gerarPuro(msgs.length ? msgs : [{ role: 'user', content: prompt }], b));
+  const gerar = async () => (modo === 'agente' ? (await responderChat(prompt.replace(/^\s*\[[^\]\n]{1,80}\]:\s*/, ''), {})).text || '' : gerarPuro(msgs.length ? msgs : [{ role: 'user', content: prompt }], b));
 
   const id = 'chatcmpl-chave-mestra-' + Date.now();
   const criado = Math.floor(Date.now() / 1000);
