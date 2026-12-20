@@ -6,6 +6,7 @@ const { detect, testItem } = require('../lib/detect');
 const { sanitizeItem, publicItem, normalizeAlias } = require('../lib/items');
 const { optString } = require('../lib/validate');
 const { ApiError } = require('../lib/errors');
+const backup = require('../lib/backup'); // NOVO (melhoria 8): backup com desfazer, ver lib/backup.js
 
 const router = express.Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -52,6 +53,9 @@ router.put('/items/:alias', wrap(async (req, res) => {
   const alias = normalizeAlias(req.params.alias);
   if (store.get(alias) && !store.getEditable(alias)) throw new ApiError(409, 'Esse item vem das variáveis de ambiente e só pode ser mudado no Render.', 'somente_leitura');
   const item = sanitizeItem({ ...req.body, alias }, store.getEditable(alias));
+  // NOVO (melhoria 8): guarda a versão anterior antes de salvar, pra desfazer.
+  const anterior = store.getEditable(alias) || null;
+  await backup.guardar(alias, anterior ? 'editado' : 'criado', anterior);
   await store.upsert(item);
   res.json({ ok: true, item: publicItem(item) });
 }));
@@ -59,6 +63,9 @@ router.put('/items/:alias', wrap(async (req, res) => {
 router.delete('/items/:alias', wrap(async (req, res) => {
   const alias = normalizeAlias(req.params.alias);
   if (store.get(alias) && !store.getEditable(alias)) throw new ApiError(409, 'Esse item vem das variáveis de ambiente e só pode ser removido no Render.', 'somente_leitura');
+  // NOVO (melhoria 8): guarda o item antes de apagar, pra desfazer se foi engano.
+  const anterior = store.getEditable(alias) || null;
+  if (anterior) await backup.guardar(alias, 'apagado', anterior);
   if (!(await store.remove(alias))) throw new ApiError(404, 'Item não encontrado.', 'nao_encontrado');
   res.json({ ok: true });
 }));
@@ -84,6 +91,7 @@ async function analisarESalvar({ url, apiKey, hint, alias, group, description },
       return r;
     }
     const item = sanitizeItem({ ...r.sugestao, apiKey: key, alias: uniqueAlias(r.sugestao.alias), enabled: true });
+    await backup.guardar(item.alias, 'criado', null); // NOVO (melhoria 8)
     await store.upsert(item);
     r.salvo = true;
     r.item = publicItem(item);
@@ -130,6 +138,19 @@ router.post('/import', wrap(async (req, res) => {
   if (!arr) throw new ApiError(400, 'Envie o JSON exportado pelo painel (com a lista "itens").', 'campo_invalido');
   const { itens, erros } = store.fromList(arr);
   const modo = b && b.modo === 'substituir' ? 'substituir' : 'mesclar';
+  // NOVO (melhoria 8): antes de importar, guarda o que vai sumir (modo
+  // substituir) e a versão anterior do que vai mudar — importar errado
+  // também dá pra desfazer item a item. Item igual ao atual não gera backup.
+  const novosPorAlias = new Map(itens.map((i) => [i.alias, i]));
+  for (const atual of store.all()) {
+    if (!store.getEditable(atual.alias)) continue;
+    const novo = novosPorAlias.get(atual.alias);
+    if (!novo) {
+      if (modo === 'substituir') await backup.guardar(atual.alias, 'apagado', atual);
+    } else if (JSON.stringify({ ...atual, updatedAt: '' }) !== JSON.stringify({ ...novo, updatedAt: '' })) {
+      await backup.guardar(atual.alias, 'editado', atual);
+    }
+  }
   if (modo === 'substituir') await store.replaceAll(itens);
   else await store.bulkUpsert(itens);
   res.json({ ok: true, modo, importados: itens.length, erros: erros.slice(0, 20), totalErros: erros.length });
@@ -191,6 +212,21 @@ router.post('/descricoes/aplicar', wrap(async (req, res) => {
     preenchidos++;
   }
   res.json({ ok: true, aplicado: true, preenchidos, total: plano.total, porCampo: plano.porCampo });
+}));
+
+// BACKUP COM DESFAZER (NOVO 20/12/2026, melhoria 8): versão anterior de
+// cada item editado/apagado/criado no painel fica guardada por ~30 dias na
+// coleção "backups" do MongoDB (chave criptografada, nunca em claro).
+// Restaurar volta o item como estava — e também gera backup do estado
+// atual, então o desfazer pode ser desfeito. Ver lib/backup.js.
+//   GET  /admin/backups?limite=50       -> lista recente (só resumo)
+//   POST /admin/backups/:id/restaurar   -> desfaz aquela mudança
+router.get('/backups', wrap(async (req, res) => {
+  const limite = Math.min(200, Math.max(1, parseInt(req.query.limite, 10) || 50));
+  res.json({ ok: true, ...(await backup.listar(limite)) });
+}));
+router.post('/backups/:id/restaurar', wrap(async (req, res) => {
+  res.json({ ok: true, ...(await backup.restaurar(req.params.id)) });
 }));
 
 module.exports = router;

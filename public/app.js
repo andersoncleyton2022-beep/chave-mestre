@@ -822,6 +822,47 @@
       s.avisos.forEach((a) => av.appendChild(el('div', { class: 'aviso', text: '⚠ ' + a })));
     } catch (e) { /* ignora */ }
   }
+  // NOVO (melhoria 8): lista de backups com botão de desfazer (restaurar).
+  async function carregarBackups() {
+    const box = $('backupsLista');
+    if (!box) return;
+    box.textContent = 'Carregando...';
+    try {
+      const r = await api('/admin/backups?limite=50');
+      box.textContent = '';
+      if (r.aviso) box.appendChild(el('p', { class: 'muted small-text', text: '⚠ ' + r.aviso }));
+      if (!r.backups.length) {
+        box.appendChild(el('p', { class: 'muted', text: 'Nenhuma alteração guardada ainda. Quando você editar ou apagar um item, ele aparece aqui pra desfazer.' }));
+        return;
+      }
+      const rotulo = { criado: 'foi criado', editado: 'foi editado', apagado: 'foi apagado' };
+      r.backups.forEach((b) => {
+        const quando = new Date(b.em).toLocaleString('pt-BR');
+        const detalhe = [b.resumo && b.resumo.description, b.resumo && b.resumo.keyHint && 'chave ' + b.resumo.keyHint, b.restauradoEm && 'já restaurado'].filter(Boolean).join(' · ');
+        box.appendChild(el('div', { class: 'item' },
+          el('div', { class: 'head' },
+            el('strong', { text: b.alias }),
+            el('span', { class: 'badge', text: rotulo[b.acao] || b.acao })),
+          el('div', { class: 'url', text: quando + (detalhe ? ' · ' + detalhe : '') }),
+          el('div', { class: 'acts' },
+            el('button', { class: 'small', text: '↩ Restaurar', onclick: async (ev) => {
+              const btn = ev.target;
+              if (!confirm(`Desfazer: voltar "${b.alias}" como estava antes de ${rotulo[b.acao] || b.acao}?`)) return;
+              btn.disabled = true;
+              try {
+                const rr = await api('/admin/backups/' + encodeURIComponent(b.id) + '/restaurar', { method: 'POST' });
+                toast(rr.resultado === 'removido' ? 'Desfeito: item removido' : rr.resultado === 'recriado' ? 'Desfeito: item recriado ✓' : 'Desfeito: versão anterior de volta ✓');
+                carregarItens(true); carregarStats(); carregarBackups();
+              } catch (e) { toast(e.message); btn.disabled = false; }
+            } }))));
+      });
+    } catch (e) { box.textContent = ''; box.appendChild(el('p', { class: 'muted', text: 'Não consegui carregar os backups: ' + e.message })); }
+  }
+  $('backupsBtn').onclick = () => carregarBackups();
+  $('tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-tab]');
+    if (b && b.dataset.tab === 'backup') carregarBackups();
+  });
   $('expBtn').onclick = async () => {
     try {
       const r = await fetch('/admin/export', { headers: { 'x-master-key': KEY } });
