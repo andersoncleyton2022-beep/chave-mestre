@@ -230,6 +230,7 @@
   let msgs = []; // histórico: { r:'u'|'a', t:texto, m:[{tipo,url,nome}], ts }
   let registro = { t: 0, itens: [] };
   let ocupado = false;
+  let anexoPendente = null; // NOVO (20/12/2026): foto/áudio anexado pra IA ver/ouvir {tipo,mime,base64,url,nome}
 
   const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const rolar = () => { const l = $('chatLog'); l.scrollTop = l.scrollHeight; };
@@ -471,7 +472,15 @@
 
   // ---------- bolhas ----------
   function bolhaMsg(m, semAcoes) {
-    if (m.r === 'u') return el('div', { class: 'bub u', text: m.t });
+    if (m.r === 'u') {
+      if (m.m && m.m.length) {
+        const b = el('div', { class: 'bub u tem-midia' });
+        b.appendChild(blocoMidia(m.m));
+        if (m.t) b.appendChild(el('div', { text: m.t }));
+        return b;
+      }
+      return el('div', { class: 'bub u', text: m.t });
+    }
     const temMidia = !!(m.m && m.m.length);
     const b = el('div', { class: 'bub a' + (temMidia ? ' tem-midia' : '') + (m.erro ? ' erro' : '') });
     if (temMidia) b.appendChild(blocoMidia(m.m));
@@ -694,6 +703,7 @@
     const sys = montarSystem(escolherItens(reg, conversa, 14), reg.filter((i) => i.tipo !== 'ia_texto' && i.tipo !== 'ia_imagem').length, reg.some((i) => i.tipo === 'ia_imagem'));
     const prov = $('chatProv').value.trim();
     const cena = []; const midias = []; const feitas = new Set(); let legenda = '';
+    const anexo = anexoPendente; // foto/áudio que a pessoa anexou nesta pergunta
     // Sem pedido gravado: a IA traduz o pedido ao vivo pra API certa.
     const ultima = [...msgs].reverse().find((m) => m.r === 'u');
     if (ultima && /o que (voce|vc) (pode|sabe) fazer|lista(r)? (tudo|suas|as) (funcoes|capacidades|apis)/.test(norm(ultima.t))) {
@@ -704,11 +714,13 @@
       ind.set(passo ? 'Analisando o resultado…' : 'Pensando…');
       const body = { prompt: montarPrompt(cena, ultimo, sys), system: sys, max_tokens: 900, temperature: 0 };
       if (prov) body.provider = prov;
+      // anexo vai só na 1ª chamada: quem responde é a IA multimodal (Gemini)
+      if (anexo && passo === 0) body.midias = [{ tipo: anexo.tipo, mime: anexo.mime, base64: anexo.base64 }];
       const r = await api('/v1/ai', { method: 'POST', body });
       const acao = ultimo ? null : extrairAcao(r.text);
       if (!acao) {
         const parecePedidoApi = ultima && /\b(foto|imagem|video|audio|clima|tempo|cep|dolar|euro|cambio|piada|letra|gato|cachorro|pokemon|feriado|frase|livro|serie|filme|cripto|bitcoin|bolsa|horario|youtube|musica|noticia)\b/.test(norm(ultima.t));
-        if (parecePedidoApi && !cena.length && !midias.length && passo < CHAT.passos) {
+        if (parecePedidoApi && !anexo && !cena.length && !midias.length && passo < CHAT.passos) {
           cena.push('[Instrução] Esse pedido pede dado ou mídia de uma API cadastrada. Responda SOMENTE com o JSON da ação, escolhendo a API certa da lista e traduzindo o termo específico do usuário pro formato dela (não reuse os valores do exemplo). Não peça esclarecimento e não responda de memória.');
           continue;
         }
@@ -734,16 +746,68 @@
   // ---------- enviar, chips, limpar ----------
   async function enviarChat(textoPronto) {
     if (ocupado) return;
-    const t = String(textoPronto || $('chatIn').value).trim(); if (!t) return;
+    const anexo = anexoPendente;
+    let t = String(textoPronto || $('chatIn').value).trim();
+    if (!t && !anexo) return;
+    if (!t) t = anexo.tipo === 'audio' ? 'O que diz este áudio? Transcreva e responda.' : 'O que tem nesta foto? Descreva.';
     $('chatIn').value = ''; ocupado = true; $('chatBtn').disabled = true;
-    adicionar({ r: 'u', t, ts: Date.now() });
+    adicionar({ r: 'u', t, m: anexo ? [{ tipo: anexo.tipo, url: anexo.url, nome: anexo.nome }] : undefined, ts: Date.now() });
     const ind = digitando('Pensando…');
     try {
       const res = await responder(ind);
       ind.fim(); adicionar({ r: 'a', t: res.texto, m: res.midias, ts: Date.now() });
     } catch (e) { ind.fim(); adicionar({ r: 'a', t: '⚠ ' + e.message, erro: true }, false); }
     ocupado = false; $('chatBtn').disabled = false; $('chatIn').focus();
+    if (anexoPendente === anexo) { anexoPendente = null; desenharAnexo(); }
   }
+
+  // ---------- anexar foto/áudio (NOVO 20/12/2026) ----------
+  // A pessoa escolhe a foto/áudio do celular; ele vai junto da pergunta e a
+  // IA multimodal cadastrada (Gemini) enxerga/ouve e responde sobre ele.
+  function desenharAnexo() {
+    const box = $('chatAnexo'); box.textContent = '';
+    if (!anexoPendente) { box.hidden = true; return; }
+    box.hidden = false;
+    if (anexoPendente.tipo === 'imagem') box.appendChild(el('img', { src: anexoPendente.url, alt: 'foto anexada' }));
+    else box.appendChild(el('audio', { controls: '', src: anexoPendente.url }));
+    box.appendChild(el('span', { text: (anexoPendente.tipo === 'imagem' ? '🖼 ' : '🎧 ') + anexoPendente.nome }));
+    box.appendChild(el('button', { type: 'button', text: '✕ tirar', onclick: () => { anexoPendente = null; desenharAnexo(); } }));
+  }
+  async function prepararAnexo(arquivo) {
+    const ehImagem = arquivo.type.startsWith('image/');
+    const ehAudio = arquivo.type.startsWith('audio/');
+    if (!ehImagem && !ehAudio) { toast('Só foto ou áudio, por enquanto.'); return; }
+    if (arquivo.size > 8 * 1024 * 1024) { toast('Arquivo grande demais (máx. 8 MB).'); return; }
+    let blob = arquivo; let mime = arquivo.type;
+    if (ehImagem) {
+      // foto de celular é gigante: reduz pra no máximo 1600px (mais rápido, mesma leitura)
+      try {
+        const bmp = await createImageBitmap(arquivo);
+        const escala = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+        if (escala < 1) {
+          const c = document.createElement('canvas');
+          c.width = Math.round(bmp.width * escala); c.height = Math.round(bmp.height * escala);
+          c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+          blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.85));
+          mime = 'image/jpeg';
+        }
+      } catch { /* formato que o navegador não abriu: manda o original */ }
+    }
+    const base64 = await new Promise((ok, erro) => {
+      const fr = new FileReader();
+      fr.onload = () => ok(String(fr.result).split(',')[1] || '');
+      fr.onerror = erro;
+      fr.readAsDataURL(blob);
+    });
+    anexoPendente = { tipo: ehImagem ? 'imagem' : 'audio', mime, base64, url: 'data:' + mime + ';base64,' + base64, nome: arquivo.name || (ehImagem ? 'foto' : 'áudio') };
+    desenharAnexo();
+    $('chatIn').focus();
+  }
+  $('chatAnexar').onclick = () => $('chatArquivo').click();
+  $('chatArquivo').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (f) { try { await prepararAnexo(f); } catch { toast('Não consegui ler esse arquivo.'); } }
+  });
   $('chatBtn').onclick = () => enviarChat();
   $('chatIn').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) enviarChat(); });
   $('chatLimpar').onclick = () => { if (!confirm('Apagar toda a conversa deste aparelho?')) return; msgs = []; salvarHist(); desenhar(); };

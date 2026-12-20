@@ -99,8 +99,11 @@
         <button id="chatLimpar" class="ghost small" type="button">🗑 Limpar</button>
       </div>
       <div id="chatLog" class="chatlog" aria-live="polite"></div>
+      <div id="chatAnexo" class="chatanexo" hidden></div>
       <div class="chatbar">
-        <input id="chatIn" placeholder="Peça uma foto, o clima, um CEP..." autocomplete="off" enterkeyhint="send">
+        <button id="chatAnexar" type="button" title="Anexar foto ou áudio pra IA ver/ouvir">📎</button>
+        <input id="chatArquivo" type="file" accept="image/*,audio/*" hidden>
+        <input id="chatIn" placeholder="Peça uma foto, o clima, um CEP... ou anexe 📎" autocomplete="off" enterkeyhint="send">
         <button id="chatBtn" class="primary" type="button">Enviar</button>
       </div>
       <input id="chatProv" placeholder="Provedor (opcional): apelido, grupo ou formato" autocapitalize="off">

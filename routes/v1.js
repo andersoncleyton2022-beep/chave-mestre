@@ -7,20 +7,25 @@ const { safeFetch, isTextual, tryJson } = require('../lib/http');
 const { applyAuth, publicItem } = require('../lib/items');
 const { reqString, optString, optNumber, optInt } = require('../lib/validate');
 const { ApiError } = require('../lib/errors');
-const { responderChat } = require('../lib/chat');
+const { responderChat, normalizarMidiasEntrada } = require('../lib/chat');
 const diag = require('../middleware/diag');
 
 const router = express.Router();
 let ultimaChamada = null;
-router.use((req, res, next) => { if (req.path !== '/ultima-chamada') ultimaChamada = { em: new Date().toISOString(), metodo: req.method, caminho: req.path, corpo: JSON.stringify(req.body || {}).slice(0, 300) }; next(); });
+router.use((req, res, next) => { if (req.path !== '/ultima-chamada') ultimaChamada = { em: new Date().toISOString(), metodo: req.method, caminho: req.path, corpo: JSON.stringify(req.body || {}).replace(/data:(image|audio)\/[^"]{40,}/g, 'data:$1/[mídia anexada]').replace(/"[A-Za-z0-9+/=]{200,}"/g, '"[base64]"').slice(0, 300) }; next(); });
 router.get('/ultima-chamada', (req, res) => res.json({ ultimaChamada, ...diag.resumo() }));
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
-// POST /v1/ai  { prompt, provider?, model?, system?, temperature?, max_tokens? }
+// POST /v1/ai  { prompt, provider?, model?, system?, temperature?, max_tokens?,
+//                 midias?: [{tipo,mime,base64}] | imagem?/foto?/audio?: data URI }
+// Com foto/áudio anexado, quem responde é a IA multimodal cadastrada (Gemini):
+// ela enxerga a foto e ouve o áudio junto da pergunta.
 router.post('/ai', wrap(async (req, res) => {
   const b = req.body || {};
+  const midiasEntrada = normalizarMidiasEntrada(b);
   const r = await providers.generateText(optString(b.provider, 'provider', 100), {
-    prompt: reqString(b.prompt, 'prompt'),
+    prompt: reqString(b.prompt || (midiasEntrada.length ? 'Descreva o que tem nesta mídia.' : ''), 'prompt'),
+    midias: midiasEntrada.length ? midiasEntrada : undefined,
     system: optString(b.system, 'system'),
     model: optString(b.model, 'model', 200),
     temperature: optNumber(b.temperature, 0, 2, 'temperature'),
@@ -53,8 +58,11 @@ function decidirModo(prompt, b) {
   return ASSINATURA_CONVERSA.test(prompt) ? 'agente' : 'puro';
 }
 const textoDe = (m) => (typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.map((c) => c.text || '').join(' ') : '');
+// NOVO (20/12/2026): foto/áudio que vem nas partes da mensagem (formato OpenAI:
+// image_url com data URI, input_audio) não se perde mais: vai pro Gemini ver/ouvir.
+const midiasDe = (m) => (m && Array.isArray(m.content) ? normalizarMidiasEntrada({ midias: m.content.filter((c) => c && (c.type === 'image_url' || c.type === 'input_audio')) }) : []);
 
-async function gerarPuro(msgs, b) {
+async function gerarPuro(msgs, b, midiasEntrada) {
   const sistema = msgs.find((m) => m && m.role === 'system');
   const conversa = msgs.filter((m) => m && (m.role === 'user' || m.role === 'assistant'));
   const prompt = conversa.length <= 1
@@ -64,7 +72,8 @@ async function gerarPuro(msgs, b) {
   const nome = String(b.model || '').toLowerCase();
   const ehProvedor = nome && store.all().some((i) => i.type === 'ia_texto' && i.enabled !== false && (i.alias === nome || i.group === nome));
   const r = await providers.generateText(ehProvedor ? nome : undefined, {
-    prompt: reqString(prompt, 'messages'),
+    prompt: reqString(prompt || (midiasEntrada && midiasEntrada.length ? 'Descreva o que tem nesta mídia.' : ''), 'messages'),
+    midias: midiasEntrada && midiasEntrada.length ? midiasEntrada : undefined,
     system: sistema ? textoDe(sistema) : undefined,
     temperature: optNumber(b.temperature, 0, 2, 'temperature'),
     max_tokens: optInt(b.max_tokens, 1, 64000, 'max_tokens'),
@@ -81,7 +90,10 @@ router.post('/chat/completions', wrap(async (req, res) => {
   const modo = decidirModo(prompt, b);
   req.modoChat = modo;
   res.setHeader('X-Chave-Mestra-Modo', modo);
-  const gerar = async () => (modo === 'agente' ? (await responderChat(prompt.replace(/^\s*\[[^\]\n]{1,80}\]:\s*/, ''), {})).text || '' : gerarPuro(msgs.length ? msgs : [{ role: 'user', content: prompt }], b));
+  const midiasEntrada = midiasDe(ultima);
+  const gerar = async () => (modo === 'agente'
+    ? (await responderChat(prompt.replace(/^\s*\[[^\]\n]{1,80}\]:\s*/, '') || 'Descreva o que tem nesta mídia.', { midiasEntrada })).text || ''
+    : gerarPuro(msgs.length ? msgs : [{ role: 'user', content: prompt }], b, midiasEntrada));
 
   const id = 'chatcmpl-chave-mestra-' + Date.now();
   const criado = Math.floor(Date.now() / 1000);
@@ -118,7 +130,7 @@ router.post('/chat/completions', wrap(async (req, res) => {
   });
 }));
 
-// POST /v1/chat  { prompt|mensagem|message, provider?, historico? }
+// POST /v1/chat  { prompt|mensagem|message, provider?, historico?, midias?/imagem?/audio? }
 // Porta única: a IA entende o pedido, chama a API cadastrada certa aqui dentro
 // e devolve { text, midias } — o text já traz os links das mídias.
 // É a porta para AutoResponder/WhatsApp e outros projetos: casa + chave + pedido.
@@ -147,10 +159,14 @@ router.post('/chat', wrap(async (req, res) => {
       return res.json({ replies: [{ message: 'Ops, não consegui responder agora. Tenta de novo em instantes. 🙏' }] });
     }
   }
-  const mensagem = reqString(b.prompt || b.mensagem || b.message || b.texto, 'prompt');
+  const midiasEntrada = normalizarMidiasEntrada(b);
+  const padrao = midiasEntrada.some((m) => m.tipo === 'audio') && !midiasEntrada.some((m) => m.tipo === 'imagem')
+    ? 'O que diz este áudio? Transcreva e responda.' : 'O que tem nesta foto? Descreva.';
+  const mensagem = reqString(b.prompt || b.mensagem || b.message || b.texto || (midiasEntrada.length ? padrao : ''), 'prompt');
   const r = await responderChat(mensagem, {
     provider: optString(b.provider, 'provider', 100),
     historico: Array.isArray(b.historico) ? b.historico : undefined,
+    midiasEntrada,
   });
   res.json({ ok: true, ...r });
 }));
