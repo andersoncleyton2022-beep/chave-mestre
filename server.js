@@ -64,6 +64,7 @@ app.use((req, res, next) => {
 });
 
 app.use('/webhook/whatsapp', express.json({ limit: cfg.BODY_LIMIT }), require('./routes/whatsapp'));
+app.get('/midia/:id', (req, res) => { const m = require('./lib/midias').pegar(req.params.id); if (!m) return res.status(404).send('expirou'); res.setHeader('Content-Type', m.mime); return res.send(m.buffer); });
 app.use('/download', rateLimit(), require('./routes/download'));
 app.use('/v1', diag.middleware, cors, rateLimit(), requireApi, express.json({ limit: cfg.BODY_LIMIT }), require('./routes/v1'));
 app.use('/admin', rateLimit(), requireMaster, express.json({ limit: cfg.ADMIN_BODY_LIMIT }), require('./routes/admin'));
