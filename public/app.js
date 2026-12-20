@@ -65,9 +65,12 @@
 
   // ---------- itens ----------
   let off = 0; let total = 0; const LIM = 30; let buscaT;
+  let usoBuscaPainel = {}; // NOVO (Parte 2): usadas este mês por chave de busca (alias -> uso)
   async function carregarItens(reset) {
     if (reset) { off = 0; $('lista').textContent = ''; }
     const q = encodeURIComponent($('busca').value.trim());
+    // NOVO (Parte 2): cota das chaves de busca, pra mostrar no cartão.
+    try { const u = await api('/admin/busca/uso'); usoBuscaPainel = {}; (u.chaves || []).forEach((c) => { usoBuscaPainel[c.alias] = c; }); (u.avisos || []).forEach((a) => toast('⚠ ' + a)); } catch { /* painel segue sem o selo */ }
     const r = await api(`/admin/items?q=${q}&limit=${LIM}&offset=${off}`);
     total = r.total;
     r.itens.forEach((it) => $('lista').appendChild(cartao(it)));
@@ -102,6 +105,8 @@
         el('span', { class: 'badge ia', text: it.type }),
         el('span', { class: 'badge', text: it.format }),
         it.group ? el('span', { class: 'badge', text: 'grupo: ' + it.group }) : null,
+        // NOVO (Parte 2): "usadas este mês" ao lado da chave de busca.
+        usoBuscaPainel[it.alias] ? el('span', { class: 'badge' + (usoBuscaPainel[it.alias].pertoLimite ? ' env' : ''), text: `🔎 ${usoBuscaPainel[it.alias].usadas}/${usoBuscaPainel[it.alias].limite} este mês` }) : null,
         it.source === 'env' ? el('span', { class: 'badge env', text: 'variável' }) : null,
         it.keyError ? el('span', { class: 'badge env', text: 'chave ilegível' }) : null),
       el('div', { class: 'url', text: it.baseUrl }),
@@ -529,7 +534,7 @@
   const PARADAS = new Set('de da do das dos em um uma uns umas me mim te manda mande mostra mostre mostrar quero queria qual quais como para por com sem que os as no na nos nas hoje agora aqui favor pode fazer faz ver'.split(' '));
   // Com muitos itens, só os mais parecidos com a conversa vão no prompt (sem lista fixa no código).
   function escolherItens(itens, conversa, limite) {
-    const tools = itens.filter((i) => i.tipo !== 'ia_texto' && i.tipo !== 'ia_imagem');
+    const tools = itens.filter((i) => i.tipo !== 'ia_texto' && i.tipo !== 'ia_imagem' && i.grupo !== 'busca' && !/^(tavily|serper|exa)(-|$)/.test(i.alias)); // NOVO (Parte 2): busca não é API da lista, é ferramenta própria
     const max = limite || 40;
     if (tools.length <= max) return tools;
     const toks = norm(conversa).split(/[^a-z0-9]+/).filter((t) => t.length >= 3 && !PARADAS.has(t)).map((t) => { const s = t.replace(/s$/, ''); return s.length > 6 ? s.slice(0, 6) : s; });
@@ -539,7 +544,7 @@
       return { i, p, idx };
     }).sort((a, b) => b.p - a.p || a.idx - b.idx).slice(0, max).map((x) => x.i);
   }
-  function montarSystem(itens, total, temImagem) {
+  function montarSystem(itens, total, temImagem, temBusca) { // NOVO (Parte 2): temBusca liga a busca na web
     const linhas = itens.map((i) => {
       const d = (i.descricao || '').slice(0, 220);
       return `- ${i.alias} [${i.tipo}]: ${d || '(sem descrição)'}${/Ex:/i.test(d) ? '' : ' — base: ' + i.url}`;
@@ -559,6 +564,7 @@
       + '- Ao receber [Resultado ...], responda com os dados REAIS, formatados: **título** na primeira linha e uma lista curta com o essencial. Nunca invente o que não está no resultado. Se deu erro, explique em uma frase ou tente outro caminho.\n'
       + '- Se a pergunta não precisa de API (conversa, explicação), responda direto, sem JSON.\n'
       + '- SEM API: se o pedido precisa de dado atual/de fora, mídia ou consulta específica e NENHUMA API da lista serve (e você não pode responder com certeza do seu conhecimento), responda SOMENTE {"acao":"sem_api"}. O pedido fica anotado na fila de desejos. Não use para conversa nem para o que você sabe.\n'
+      + (temBusca ? '- BUSCA NA WEB: as APIs específicas da lista têm PRIORIDADE. Só quando NENHUMA delas serve e a pergunta é sobre fato atual ou desconhecido, responda SOMENTE {"acao":"busca","busca":"consulta curta de busca"}. Uma busca só. Ao receber [Resultado busca], responda em português, curto, só com o que veio no resultado, citando 2 ou 3 fontes com título + link exatamente como vieram. Nunca invente fonte nem fato. Pedido de mídia/dado específico sem API continua {"acao":"sem_api"}.\n' : '')
       + (temImagem ? '- Para CRIAR uma imagem nova que as APIs não têm (ex.: "desenhe um dragão azul"), responda só com {"acao":"imagem","prompt":"descrição detalhada em inglês"}. Para foto de algo que uma API de fotos cobre, use a API.\n' : '- Não há gerador de imagens: não use "acao":"imagem".\n')
       + `\nAPIs CADASTRADAS (${itens.length}${total > itens.length ? ' mais parecidas de ' + total : ''}):\n` + (linhas || '(nenhuma ainda)');
   }
@@ -655,7 +661,19 @@
       if (!url) return { erro: 'a geração não devolveu imagem.' };
       return { midias: [{ tipo: 'imagem', url, nome: prompt.slice(0, 40) }], pequeno: true, soMidia: true, observacao: '[Resultado imagem] Imagem criada e já exibida ao usuário.' };
     }
-    if (acao.acao !== 'proxy') return { erro: 'ação desconhecida: use "proxy" ou "imagem".' };
+    // NOVO (Parte 2): busca na web pelo servidor (rodízio/cota/cache lá).
+    if (acao.acao === 'busca') {
+      const consulta = String(acao.busca || acao.query || '').slice(0, 300);
+      if (!consulta.trim()) return { erro: 'faltou a "busca" (consulta) da busca na web.' };
+      const r = await api('/admin/busca', { method: 'POST', body: { consulta } });
+      if (!r.ok || !(r.resultados || []).length) return { erro: 'não achei resultado confiável na busca na web para isso.' };
+      return {
+        midias: [], alias: r.aliasUsado, okHttp: true, pequeno: false, fontes: r.resultados,
+        observacao: '[Resultado busca — fontes reais da internet; responda em português, curto, só com o que está aqui, citando 2 ou 3 fontes com título + link exatamente como vieram] '
+          + JSON.stringify({ resposta: r.resposta || undefined, fontes: r.resultados }),
+      };
+    }
+    if (acao.acao !== 'proxy') return { erro: 'ação desconhecida: use "proxy", "imagem" ou "busca".' };
     const alias = String(acao.alias || '').toLowerCase().trim();
     const item = itens.find((i) => i.alias === alias && i.tipo !== 'ia_texto' && i.tipo !== 'ia_imagem');
     if (!item) return { erro: `o apelido "${alias}" não existe. Use exatamente um da lista.` };
@@ -714,12 +732,12 @@
   async function responder(ind) {
     let reg = []; try { reg = await carregarRegistro(); } catch { /* conversa normal sem APIs */ }
     const conversa = msgs.filter((m) => m.r === 'u').slice(-2).map((m) => m.t).join(' ');
-    const sys = montarSystem(escolherItens(reg, conversa, 14), reg.filter((i) => i.tipo !== 'ia_texto' && i.tipo !== 'ia_imagem').length, reg.some((i) => i.tipo === 'ia_imagem'));
+    const sys = montarSystem(escolherItens(reg, conversa, 14), reg.filter((i) => i.tipo !== 'ia_texto' && i.tipo !== 'ia_imagem').length, reg.some((i) => i.tipo === 'ia_imagem'), reg.some((i) => i.grupo === 'busca' || /^(tavily|serper|exa)(-|$)/.test(i.alias))); // NOVO (Parte 2)
     const prov = $('chatProv').value.trim();
     const cena = []; const midias = []; const feitas = new Set(); let legenda = '';
     // NOVO (fila de desejos): pedido não atendido no chat do painel anota
     // em segundo plano (origem painel), sem atrasar nem quebrar a resposta.
-    let falhaDesejo = null; let sucessoApi = false;
+    let falhaDesejo = null; let sucessoApi = false; let fontesBusca = []; // NOVO (Parte 2): fontes pra garantir a citação
     const anotarDesejo = (motivo, tentou) => {
       const pedido = ultima && ultima.t;
       if (!pedido || anexo) return; // com anexo não anota (só texto do pedido)
@@ -756,13 +774,19 @@
           if (falhaDesejo) anotarDesejo(falhaDesejo.motivo, falhaDesejo.tentou);
           else if (parecePedidoApi && cena.length) anotarDesejo('sem_api');
         }
-        return { texto: limparResposta(r.text) || legenda || (midias.length ? 'Aqui está! ✨' : 'Não consegui concluir esse pedido.'), midias };
+        let textoFinal = limparResposta(r.text) || legenda || (midias.length ? 'Aqui está! ✨' : 'Não consegui concluir esse pedido.');
+        // NOVO (Parte 2): resposta da busca sempre cita as fontes.
+        if (fontesBusca.length) {
+          const faltando = fontesBusca.slice(0, 3).filter((f) => !textoFinal.includes(f.url));
+          if (faltando.length) textoFinal += '\n\nFontes:\n' + faltando.map((f) => `- [${f.titulo}](${f.url})`).join('\n');
+        }
+        return { texto: textoFinal, midias };
       }
-      const sig = JSON.stringify([acao.acao, acao.alias, acao.path, acao.query, acao.prompt]);
+      const sig = JSON.stringify([acao.acao, acao.alias, acao.path, acao.query, acao.prompt, acao.busca]); // NOVO (Parte 2)
       if (feitas.has(sig)) { cena.push('[Aviso] Você já fez essa mesma consulta. Responda ao usuário com o que já tem.'); continue; }
       feitas.add(sig);
       cena.push('[Ação] ' + JSON.stringify({ acao: acao.acao, alias: acao.alias, path: acao.path, query: acao.query, prompt: acao.prompt }));
-      ind.set(acao.acao === 'imagem' ? 'Gerando a imagem…' : `Consultando ${acao.alias}…`);
+      ind.set(acao.acao === 'imagem' ? 'Gerando a imagem…' : acao.acao === 'busca' ? 'Pesquisando na web…' : `Consultando ${acao.alias}…`); // NOVO (Parte 2)
       try {
         const ex = await executar(acao, reg);
         if (ex.erro) {
@@ -777,6 +801,7 @@
         else if (ex.vazio) falhaDesejo = { motivo: 'sem_resultado', tentou: acao.alias };
         else { sucessoApi = true; falhaDesejo = null; }
         ex.midias.forEach((m) => { if (!midias.some((x) => x.url === m.url)) midias.push(m); });
+        if (ex.fontes && ex.fontes.length) fontesBusca = ex.fontes; // NOVO (Parte 2)
         if (acao.legenda) legenda = String(acao.legenda).slice(0, 300);
         cena.push(ex.observacao);
         if (ex.midias.length && ex.pequeno && (legenda || ex.soMidia)) return { texto: legenda || 'Aqui está! ✨', midias }; // atalho: mídia pronta, sem 2ª chamada à IA
@@ -986,14 +1011,25 @@
           el('div', { class: 'acts' },
             el('button', { class: 'small', text: '✓ Já cadastrei', onclick: mudar('resolvido', 'Marcado como resolvido ✓') }),
             el('button', { class: 'small ghost', text: 'Ignorar', onclick: mudar('ignorado', 'Ignorado') }),
-            // Botão preparado: a busca na web é a Parte 2, ainda não existe.
+            // NOVO (Parte 2): busca de verdade e mostra até 5 resultados
+            // (título + link) embaixo do desejo, pro dono escolher.
             el('button', { class: 'small ghost', text: '🔎 Procurar API grátis', onclick: async (ev) => {
-              const btn = ev.target; btn.disabled = true;
+              const btn = ev.target; btn.disabled = true; btn.textContent = 'Pesquisando…';
               try {
                 const rr = await api('/admin/desejos/' + encodeURIComponent(d.id) + '/procurar', { method: 'POST' });
-                toast(rr.aviso || 'Busca ainda não disponível.');
+                const cartaoDesejo = btn.closest('.item');
+                let caixa = cartaoDesejo.querySelector('.busca-resultados');
+                if (!caixa) { caixa = el('div', { class: 'busca-resultados' }); cartaoDesejo.appendChild(caixa); }
+                caixa.textContent = '';
+                if (!(rr.resultados || []).length) {
+                  caixa.appendChild(el('p', { class: 'muted small-text', text: rr.aviso || 'A busca não trouxe resultado agora.' }));
+                } else {
+                  caixa.appendChild(el('p', { class: 'muted small-text', text: `Resultados para "${rr.consulta}" — toque pra abrir e, se servir, cadastre e marque "Já cadastrei":` }));
+                  rr.resultados.forEach((f) => caixa.appendChild(el('p', { class: 'small-text' },
+                    el('a', { href: f.url, target: '_blank', rel: 'noopener', text: f.titulo }))));
+                }
               } catch (e) { toast(e.message); }
-              btn.disabled = false;
+              btn.disabled = false; btn.textContent = '🔎 Procurar API grátis';
             } }))));
       });
     } catch (e) { box.textContent = ''; box.appendChild(el('p', { class: 'muted', text: 'Não consegui carregar os desejos: ' + e.message })); }

@@ -8,6 +8,7 @@ const { optString } = require('../lib/validate');
 const { ApiError } = require('../lib/errors');
 const backup = require('../lib/backup'); // NOVO (melhoria 8): backup com desfazer, ver lib/backup.js
 const desejos = require('../lib/desejos'); // NOVO (ordem de serviço, Parte 1): fila de desejos, ver lib/desejos.js
+const buscaWeb = require('../lib/busca'); // NOVO (ordem de serviço, Parte 2): busca na web, ver lib/busca.js
 
 const router = express.Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -241,7 +242,8 @@ router.post('/backups/:id/restaurar', wrap(async (req, res) => {
 //   GET  /admin/desejos?motivo=&origem=&status=&periodo=7 -> ranking
 //   POST /admin/desejos/:id/status {status}               -> resolvido/ignorado/aberto
 //   POST /admin/desejos/anotar {pedido,motivo,tentou}     -> painel anota (chat do painel)
-//   POST /admin/desejos/:id/procurar                      -> Parte 2 (busca na web), ainda não existe
+//   POST /admin/desejos/:id/procurar                      -> Parte 2: busca "free API <tema>", até 5 resultados
+//   GET  /admin/busca/uso                                 -> Parte 2: usadas este mês por chave de busca + avisos de cota
 router.get('/desejos', wrap(async (req, res) => {
   res.json({ ok: true, ...(await desejos.listar({
     motivo: req.query.motivo, origem: req.query.origem,
@@ -267,13 +269,40 @@ router.post('/desejos/:id/procurar', wrap(async (req, res) => {
   const { desejos: lista } = await desejos.listar({ limite: 500 });
   const desejo = lista.find((d) => d.id === String(req.params.id));
   if (!desejo) throw new ApiError(404, 'Desejo não encontrado.', 'nao_encontrado');
-  // A busca na web é a Parte 2 da ordem de serviço e ainda não existe:
-  // o botão já fica preparado e responde isso, sem quebrar nada.
+  // NOVO (Parte 2): o botão funciona de verdade — busca "free API <tema>"
+  // pelo grupo "busca" (rodízio/cota/cache do lib/busca.js) e mostra até
+  // 5 resultados (título + link) pro dono escolher qual cadastrar.
+  const consulta = 'free API ' + desejo.texto;
+  const r = await buscaWeb.buscarWeb(store.all(), consulta, { maxResultados: 5 });
+  if (!r.ok) {
+    res.json({
+      ok: true, disponivel: r.motivo !== 'sem_chave_busca', resultados: [], consulta,
+      aviso: r.motivo === 'sem_chave_busca'
+        ? 'Nenhuma chave de busca cadastrada ainda (grupo "busca", ex.: Tavily grátis). Cadastre uma e tente de novo.'
+        : 'A busca não trouxe resultado agora. Tente de novo daqui a pouco ou cadastre a API na mão.',
+    });
+    return;
+  }
   res.json({
-    ok: true, disponivel: false, resultados: [],
-    consulta: 'free API ' + desejo.texto,
-    aviso: 'A busca na web vem na Parte 2 da ordem de serviço. Por enquanto, cadastre a API na mão e toque em "Já cadastrei".',
+    ok: true, disponivel: true, consulta, aliasUsado: r.aliasUsado, cache: !!r.cache,
+    resultados: r.resultados.slice(0, 5).map((f) => ({ titulo: f.titulo, url: f.url, resumo: f.resumo })),
   });
+}));
+
+// BUSCA NA WEB (NOVO 20/12/2026, ordem de serviço Parte 2): quanto cada
+// chave do grupo "busca" já gastou do limite grátis neste mês, com aviso
+// quando alguma passa de ~90% (a busca já pula pra próxima sozinha).
+router.get('/busca/uso', wrap(async (req, res) => {
+  res.json({ ok: true, ...(await buscaWeb.usoBusca(store.all())) });
+}));
+
+// Chat do painel pedindo busca na web (ação {"acao":"busca"} da IA): mesma
+// busca do chat do servidor, com rodízio/cota/cache. Só o dono (painel).
+router.post('/busca', wrap(async (req, res) => {
+  const consulta = String((req.body && (req.body.consulta || req.body.busca)) || '').trim();
+  if (!consulta) throw new ApiError(400, 'Faltou a "consulta" da busca.', 'campo_invalido');
+  const r = await buscaWeb.buscarWeb(store.all(), consulta, { maxResultados: 5 });
+  res.json({ ok: true, ...r });
 }));
 
 module.exports = router;
