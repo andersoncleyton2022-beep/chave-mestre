@@ -8,11 +8,12 @@ const { applyAuth, publicItem } = require('../lib/items');
 const { reqString, optString, optNumber, optInt } = require('../lib/validate');
 const { ApiError } = require('../lib/errors');
 const { responderChat } = require('../lib/chat');
+const diag = require('../middleware/diag');
 
 const router = express.Router();
 let ultimaChamada = null;
 router.use((req, res, next) => { if (req.path !== '/ultima-chamada') ultimaChamada = { em: new Date().toISOString(), metodo: req.method, caminho: req.path, corpo: JSON.stringify(req.body || {}).slice(0, 300) }; next(); });
-router.get('/ultima-chamada', (req, res) => res.json({ ultimaChamada }));
+router.get('/ultima-chamada', (req, res) => res.json({ ultimaChamada, ...diag.resumo() }));
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
 // POST /v1/ai  { prompt, provider?, model?, system?, temperature?, max_tokens? }
@@ -41,10 +42,37 @@ router.post('/chat/completions', wrap(async (req, res) => {
   const texto = (m) => typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.map((c) => c.text || '').join(' ') : '';
   const prompt = ultima ? texto(ultima) : reqString(b.prompt, 'prompt');
   const historico = msgs.slice(0, -1).map((m) => ({ r: m.role === 'user' ? 'u' : 'a', t: texto(m) }));
+  const id = 'chatcmpl-chave-mestra-' + Date.now();
+  const criado = Math.floor(Date.now() / 1000);
+  const modelo = b.model || 'chave-mestra';
+
+  // Clientes que pedem stream:true esperam eventos SSE. Mandamos "ping" enquanto a IA trabalha
+  // (evita o bot desistir por timeout) e depois a resposta inteira num pedaço só.
+  if (b.stream === true) {
+    res.status(200);
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    if (res.flushHeaders) res.flushHeaders();
+    const ping = setInterval(() => res.write(': ping\n\n'), 5000);
+    const chunk = (delta, fim) => `data: ${JSON.stringify({ id, object: 'chat.completion.chunk', created: criado, model: modelo, choices: [{ index: 0, delta, finish_reason: fim || null }] })}\n\n`;
+    try {
+      const r = await responderChat(prompt, { historico });
+      res.write(chunk({ role: 'assistant', content: r.text || '' }));
+    } catch (e) {
+      res.write(chunk({ role: 'assistant', content: 'Ops, não consegui responder agora: ' + e.message }));
+    }
+    clearInterval(ping);
+    res.write(chunk({}, 'stop'));
+    res.write('data: [DONE]\n\n');
+    return res.end();
+  }
+
   const r = await responderChat(prompt, { historico });
   res.json({
-    id: 'chatcmpl-chave-mestra', object: 'chat.completion', created: Math.floor(Date.now() / 1000),
-    model: b.model || 'chave-mestra',
+    id, object: 'chat.completion', created: criado,
+    model: modelo,
     choices: [{ index: 0, message: { role: 'assistant', content: r.text || '' }, finish_reason: 'stop' }],
     usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
   });

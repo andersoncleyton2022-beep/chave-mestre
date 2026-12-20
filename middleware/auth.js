@@ -10,21 +10,33 @@ setInterval(() => {
   for (const [ip, f] of fails) if (now > f.reset) fails.delete(ip);
 }, 60000).unref();
 
-function getKey(req) {
-  const x = req.headers['x-master-key'];
-  if (x) return String(x).trim();
-  const m = String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i);
-  return m ? m[1].trim() : '';
+// Onde a chave pode vir (aceita os jeitos que painéis de bot costumam usar).
+// Devolve { chave, origem } — origem só serve para o diagnóstico.
+function lerChave(req) {
+  const h = req.headers;
+  if (h['x-master-key']) return { chave: String(h['x-master-key']).trim(), origem: 'x-master-key' };
+  const auth = String(h.authorization || '').trim();
+  if (auth) {
+    const m = auth.match(/^Bearer\s+(.+)$/i);
+    // aceita também "Authorization: <chave>" sem a palavra Bearer
+    return { chave: (m ? m[1] : auth).trim(), origem: m ? 'Authorization: Bearer' : 'Authorization (sem Bearer)' };
+  }
+  for (const nome of ['x-api-key', 'api-key', 'apikey', 'x-auth-token']) {
+    if (h[nome]) return { chave: String(h[nome]).trim(), origem: nome };
+  }
+  return { chave: '', origem: 'nenhuma' };
 }
+const getKey = (req) => lerChave(req).chave;
 
 function makeCheck(allowClientKeys) {
   return (req, res, next) => {
     const now = Date.now();
     let f = fails.get(req.ip);
     if (f && now > f.reset) { fails.delete(req.ip); f = null; }
-    if (f && f.n >= cfg.AUTH_FAIL_MAX) throw new ApiError(429, 'Muitas tentativas com chave errada. Espere alguns minutos.', 'muitas_tentativas');
+    if (f && f.n >= cfg.AUTH_FAIL_MAX) { req.motivoRecusa = 'IP bloqueado por muitas chaves erradas'; throw new ApiError(429, 'Muitas tentativas com chave errada. Espere alguns minutos.', 'muitas_tentativas'); }
 
-    const key = getKey(req);
+    const { chave: key, origem } = lerChave(req);
+    req.chaveInfo = { origem, tamanho: key.length, comeca: key.slice(0, 3) }; // nunca guarda a chave inteira
     let ok = false;
     if (key) {
       ok = safeEqual(key, cfg.MASTER_KEY);
@@ -33,6 +45,7 @@ function makeCheck(allowClientKeys) {
     if (!ok) {
       if (!f) { f = { n: 0, reset: now + cfg.AUTH_FAIL_WINDOW_MS }; fails.set(req.ip, f); }
       f.n++;
+      req.motivoRecusa = !key ? 'sem chave no pedido' : 'chave não confere com a Chave Mestra';
       throw new ApiError(401, 'Chave Mestra ausente ou inválida. Envie no header x-master-key ou em Authorization: Bearer <chave>.', 'nao_autorizado');
     }
     next();

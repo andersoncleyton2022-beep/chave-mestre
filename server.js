@@ -13,6 +13,7 @@ const store = require('./lib/store');
 const { ApiError } = require('./lib/errors');
 const { requireApi, requireMaster } = require('./middleware/auth');
 const rateLimit = require('./middleware/ratelimit');
+const diag = require('./middleware/diag');
 
 const app = express();
 app.set('trust proxy', 1); // o Render fica na frente do app
@@ -47,8 +48,23 @@ function cors(req, res, next) {
 // Para o UptimeRobot manter o serviço acordado (GET e HEAD)
 app.get('/health', (req, res) => res.json({ status: 'ok' }));
 
+// Diagnóstico aberto (dá para ver no navegador do celular, sem chave): só mostra
+// hora, rota, status e uma dica da chave usada. Nunca a chave, o corpo ou o IP.
+app.get('/diag', (req, res) => res.json({ ok: true, ...diag.resumo(15) }));
+
+// Compatibilidade: painéis de bot às vezes montam o caminho sem /v1, com /v1 repetido
+// ou com /openai na frente. Todos viram /v1/chat/completions ou /v1/models.
+app.use((req, res, next) => {
+  const m = req.path.match(/^\/(?:openai\/)?(?:v1\/)*(chat\/completions|models|chat)\/?$/);
+  if (m && req.path !== '/v1/' + m[1]) {
+    const q = req.url.indexOf('?');
+    req.url = '/v1/' + m[1] + (q >= 0 ? req.url.slice(q) : '');
+  }
+  next();
+});
+
 app.use('/webhook/whatsapp', express.json({ limit: cfg.BODY_LIMIT }), require('./routes/whatsapp'));
-app.use('/v1', cors, rateLimit(), requireApi, express.json({ limit: cfg.BODY_LIMIT }), require('./routes/v1'));
+app.use('/v1', diag.middleware, cors, rateLimit(), requireApi, express.json({ limit: cfg.BODY_LIMIT }), require('./routes/v1'));
 app.use('/admin', rateLimit(), requireMaster, express.json({ limit: cfg.ADMIN_BODY_LIMIT }), require('./routes/admin'));
 
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '5m' }));
