@@ -165,4 +165,32 @@ router.get('/robo/status', wrap(async (req, res) => {
   res.json({ ok: true, ...(await robo.status()) });
 }));
 
+// DESCRIÇÃO RICA (NOVO 20/12/2026, melhoria 6): categoria, palavras-chave e
+// exemplo de caminho em cada item, pra IA escolher a API certa. O plano só
+// MOSTRA o que seria preenchido (não escreve nada); aplicar só completa
+// campo vazio a partir da descrição que o item já tem — descrição nenhuma
+// é apagada nem reescrita, e item de ambiente (somente leitura) fica fora.
+//   POST /admin/descricoes/planejar              -> plano, sem escrever
+//   POST /admin/descricoes/aplicar {confirmar:1} -> preenche os vazios
+const descricao = require('../lib/descricao');
+router.post('/descricoes/planejar', wrap(async (req, res) => {
+  const editaveis = store.all().filter((i) => store.getEditable(i.alias));
+  res.json({ ok: true, aplicado: false, ...descricao.planejarPreenchimento(editaveis) });
+}));
+router.post('/descricoes/aplicar', wrap(async (req, res) => {
+  if (!req.body || req.body.confirmar !== 1) {
+    throw new ApiError(400, 'Para aplicar de verdade, envie {"confirmar":1}. Sem isso, use /admin/descricoes/planejar.', 'confirmacao_necessaria');
+  }
+  const editaveis = store.all().filter((i) => store.getEditable(i.alias));
+  const plano = descricao.planejarPreenchimento(editaveis);
+  let preenchidos = 0;
+  for (const i of editaveis) {
+    const novos = descricao.completarDescricao(i);
+    if (!Object.keys(novos).length) continue;
+    await store.upsert(sanitizeItem({ ...i, ...novos }, i));
+    preenchidos++;
+  }
+  res.json({ ok: true, aplicado: true, preenchidos, total: plano.total, porCampo: plano.porCampo });
+}));
+
 module.exports = router;
