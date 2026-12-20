@@ -72,6 +72,9 @@ app.use('/download', rateLimit(), require('./routes/download'));
 app.use('/v1', diag.middleware, cors, rateLimit(), requireApi, express.json({ limit: cfg.CHAT_BODY_LIMIT }), require('./routes/v1'));
 app.use('/admin', rateLimit(), requireMaster, express.json({ limit: cfg.ADMIN_BODY_LIMIT }), require('./routes/admin'));
 
+// Ícones do PWA: PNG de verdade servido da lib (ver lib/icones-pwa.js)
+app.get('/icons/:nome', require('./lib/icones-pwa').servirIcone);
+
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '5m' }));
 
 app.use((req, res) => {
