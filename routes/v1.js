@@ -9,6 +9,7 @@ const { reqString, optString, optNumber, optInt } = require('../lib/validate');
 const { ApiError } = require('../lib/errors');
 const { responderChat, normalizarMidiasEntrada } = require('../lib/chat');
 const diag = require('../middleware/diag');
+const { comCache } = require('../lib/cache'); // NOVO (20/12/2026): cache por item (melhoria 4)
 
 const router = express.Router();
 let ultimaChamada = null;
@@ -225,8 +226,11 @@ router.post('/proxy', wrap(async (req, res) => {
   }
 
   const a = applyAuth(item, url.toString(), headers); // a chave real entra aqui, no servidor
-  const r = await safeFetch(a.url, { method, headers: a.headers, body });
+  // NOVO (20/12/2026): cache por item — 2ª chamada igual dentro do prazo
+  // responde da memória (resposta real guardada), sem chamar fora de novo.
+  const r = await comCache(item, method, url.toString(), body, () => safeFetch(a.url, { method, headers: a.headers, body }));
   const out = { ok: r.ok, status: r.status, ms: r.ms, contentType: r.contentType };
+  if (r.cache) { out.cache = true; out.cacheIdadeSegundos = r.cacheIdadeSegundos; }
   if (r.truncated) out.truncado = true;
   if (isTextual(r.contentType)) {
     const text = r.buf.toString('utf8');
