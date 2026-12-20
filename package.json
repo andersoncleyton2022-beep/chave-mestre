@@ -10,7 +10,8 @@
     "node": ">=18"
   },
   "dependencies": {
-    "express": "^4.19.2"
+    "express": "^4.19.2",
+    "sharp": "^0.35.6"
   },
   "optionalDependencies": {
     "mongodb": "^6.8.0"
