@@ -5,11 +5,7 @@
 const express = require('express');
 const cfg = require('../lib/config');
 const { safeEqual } = require('../lib/crypto');
-const store = require('../lib/store');
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
-const { execFile } = require('child_process');
+const { baixarYoutube } = require('../lib/baixar');
 
 const router = express.Router();
 
@@ -43,38 +39,6 @@ async function viaFreeApi(link) {
   return d?.mediaInfo?.videoUrl || d?.mediaInfo?.audioUrl || d?.url || d?.download || '';
 }
 
-let ytDlpPronto = null;
-async function garantirYtDlp() {
-  if (!ytDlpPronto) {
-    ytDlpPronto = (async () => {
-      const destino = path.join(os.tmpdir(), 'yt-dlp');
-      if (!fs.existsSync(destino)) {
-        const r = await fetch('https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux', { signal: AbortSignal.timeout(120000) });
-        if (!r.ok) throw new Error('não baixei o yt-dlp');
-        fs.writeFileSync(destino, Buffer.from(await r.arrayBuffer()), { mode: 0o755 });
-      }
-      return destino;
-    })();
-  }
-  return ytDlpPronto;
-}
-
-async function viaYtDlp(link) {
-  const itens = store.all();
-  const item = itens.find((i) => i.alias === 'download-youtube' && i.enabled !== false);
-  if (!item || !item.apiKey) return '';
-  const cookies = path.join(os.tmpdir(), 'yt-cookies.txt');
-  fs.writeFileSync(cookies, item.apiKey);
-  const bin = await garantirYtDlp();
-  return new Promise((resolve) => {
-    execFile(bin, ['--cookies', cookies, '--js-runtimes', 'node', '--remote-components', 'ejs:github', '-g', '-f', 'best[ext=mp4]/best', '--no-playlist', link],
-      { timeout: 90000 }, (err, stdout) => {
-        const url = String(stdout || '').trim().split('\n')[0];
-        resolve(/^https?:\/\//.test(url) ? url : '');
-      });
-  });
-}
-
 router.get('/', async (req, res) => {
   const chave = String(req.query.apikey || req.headers['x-master-key'] || '').trim();
   if (!chave || !safeEqual(chave, cfg.MASTER_KEY)) {
@@ -86,7 +50,7 @@ router.get('/', async (req, res) => {
   }
   try {
     let direto = '';
-    if (/(youtube\.com|youtu\.be)/i.test(link)) direto = await viaYtDlp(link).catch(() => '');
+    if (/(youtube\.com|youtu\.be)/i.test(link)) direto = await baixarYoutube(link).catch(() => '');
     if (!direto && /tiktok\.com/i.test(link)) direto = await viaTikwm(link).catch(() => '');
     if (!direto && /(twitter\.com|x\.com)/i.test(link)) direto = await viaFxTwitter(link).catch(() => '');
     if (!direto) direto = await viaFreeApi(link).catch(() => '');
