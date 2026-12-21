@@ -11,7 +11,8 @@
   },
   "dependencies": {
     "express": "^4.19.2",
-    "sharp": "^0.35.6"
+    "sharp": "^0.35.6",
+    "ffmpeg-static": "^5.2.0"
   },
   "optionalDependencies": {
     "mongodb": "^6.8.0"
