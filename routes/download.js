@@ -10,7 +10,7 @@ const { baixarYoutube, baixarYoutubeArquivo } = require('../lib/baixar');
 const router = express.Router();
 
 async function buscarJson(url, opcoes = {}) {
-  const r = await fetch(url, { ...opcoes, signal: AbortSignal.timeout(40000) });
+  const r = await fetch(url, { ...opcoes, signal: AbortSignal.timeout(60000) }); // NOVO (21/12/2026): download de link espera 60s
   const texto = await r.text();
   try { return JSON.parse(texto); } catch { return null; }
 }
