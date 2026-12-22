@@ -10,6 +10,7 @@ const { ApiError } = require('../lib/errors');
 const { responderChat, normalizarMidiasEntrada } = require('../lib/chat');
 const diag = require('../middleware/diag');
 const { comCache } = require('../lib/cache'); // NOVO (20/12/2026): cache por item (melhoria 4)
+const { baixarTrechoYtdlpArquivo } = require('../lib/baixar'); // NOVO (22/12/2026): casa baixa trecho do Drive pra equipe do acervo
 
 const router = express.Router();
 let ultimaChamada = null;
@@ -72,10 +73,26 @@ async function gerarPuro(msgs, b, midiasEntrada) {
   // "model" só escolhe provedor se for o apelido (ou grupo) de uma IA de texto cadastrada
   const nome = String(b.model || '').toLowerCase();
   const ehProvedor = nome && store.all().some((i) => i.type === 'ia_texto' && i.enabled !== false && (i.alias === nome || i.group === nome));
+  // NOVO (22/12/2026, aprovado pelo dono): pedido puro com link de video
+  // (equipe da casa no acervo) - a casa baixa um trecho e entrega o arquivo
+  // pra IA ouvir/ver, em vez de depender da IA abrir o link do Drive.
+  // Link quebrado nunca vira prova: sem trecho, a IA recebe a ordem de
+  // responder sem prova. Conversa do bot nao passa por aqui.
+  let midias = midiasEntrada && midiasEntrada.length ? midiasEntrada : undefined;
+  let sistemaTexto = sistema ? textoDe(sistema) : undefined;
+  const linkVideo = (prompt.match(/https?:\/\/[^\s"'<>]+/i) || [])[0];
+  if (!midias && linkVideo && /(assista|ou[çc]a|v[íi]deo|áudio|audio|idioma|dublado|legenda)/i.test((sistemaTexto || '') + ' ' + prompt)) {
+    const trecho = await baixarTrechoYtdlpArquivo(linkVideo, 90, 45000).catch(() => null);
+    if (trecho && trecho.buf && trecho.buf.length <= 8 * 1024 * 1024) {
+      midias = [{ tipo: 'video', mime: trecho.mime || 'video/mp4', base64: trecho.buf.toString('base64') }];
+    } else {
+      sistemaTexto = (sistemaTexto || '') + '\nREGRA DA CASA: se nao conseguiu acessar/ouvir o video, responda sem prova (pula). Link quebrado ou inacessivel NUNCA e prova de idioma nem de conteudo.';
+    }
+  }
   const r = await providers.generateText(ehProvedor ? nome : undefined, {
-    prompt: reqString(prompt || (midiasEntrada && midiasEntrada.length ? 'Descreva o que tem nesta mídia.' : ''), 'messages'),
-    midias: midiasEntrada && midiasEntrada.length ? midiasEntrada : undefined,
-    system: sistema ? textoDe(sistema) : undefined,
+    prompt: reqString(prompt || (midias && midias.length ? 'Descreva o que tem nesta mídia.' : ''), 'messages'),
+    midias,
+    system: sistemaTexto,
     temperature: optNumber(b.temperature, 0, 2, 'temperature'),
     max_tokens: optInt(b.max_tokens, 1, 64000, 'max_tokens'),
   });
