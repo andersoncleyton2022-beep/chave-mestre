@@ -14,7 +14,7 @@ const { baixarTrechoYtdlpArquivo, baixarTrechoDriveArquivo } = require('../lib/b
 
 const router = express.Router();
 let ultimaChamada = null;
-router.use((req, res, next) => { if (req.path !== '/ultima-chamada') ultimaChamada = { em: new Date().toISOString(), metodo: req.method, caminho: req.path, corpo: JSON.stringify(req.body || {}).replace(/data:(image|audio)\/[^"]{40,}/g, 'data:$1/[mídia anexada]').replace(/"[A-Za-z0-9+/=]{200,}"/g, '"[base64]"').slice(0, 300) }; next(); });
+router.use((req, res, next) => { if (req.path !== '/ultima-chamada') ultimaChamada = { em: new Date().toISOString(), metodo: req.method, caminho: req.path, corpo: JSON.stringify(req.body || {}).replace(/data:(image|audio)\/[^"]{40,}/g, 'data:$1/[mídia anexada]').replace(/"[A-Za-z0-9+/=]{200,}"/g, '"[base64]"').slice(0, 1200) }; next(); });
 router.get('/ultima-chamada', (req, res) => res.json({ ultimaChamada, ...diag.resumo() }));
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
