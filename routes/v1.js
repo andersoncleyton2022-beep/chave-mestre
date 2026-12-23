@@ -16,6 +16,14 @@ const router = express.Router();
 let ultimaChamada = null;
 router.use((req, res, next) => { if (req.path !== '/ultima-chamada') ultimaChamada = { em: new Date().toISOString(), metodo: req.method, caminho: req.path, corpo: JSON.stringify(req.body || {}).replace(/data:(image|audio)\/[^"]{40,}/g, 'data:$1/[mídia anexada]').replace(/"[A-Za-z0-9+/=]{200,}"/g, '"[base64]"').slice(0, 1200) }; next(); });
 router.get('/ultima-chamada', (req, res) => res.json({ ultimaChamada, ...diag.resumo() }));
+// NOVO (23/12/2026): diagnostico do trecho Drive, so MASTER_KEY.
+router.get('/diag-drive', wrap(async (req, res) => {
+  const { baixarTrechoDriveArquivo } = require('../lib/baixar');
+  const link = String(req.query.link || '');
+  const t0 = Date.now();
+  const trecho = await baixarTrechoDriveArquivo(link, 45000).catch((e) => ({ erro: String(e && e.message || e) }));
+  res.json({ ms: Date.now() - t0, baixou: !!(trecho && trecho.buf), bytes: trecho && trecho.buf ? trecho.buf.length : 0, mime: trecho && trecho.mime, erro: trecho && trecho.erro });
+}));
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
 // POST /v1/ai  { prompt, provider?, model?, system?, temperature?, max_tokens?,
