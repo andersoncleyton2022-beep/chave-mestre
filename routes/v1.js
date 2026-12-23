@@ -10,7 +10,7 @@ const { ApiError } = require('../lib/errors');
 const { responderChat, normalizarMidiasEntrada } = require('../lib/chat');
 const diag = require('../middleware/diag');
 const { comCache } = require('../lib/cache'); // NOVO (20/12/2026): cache por item (melhoria 4)
-const { baixarTrechoYtdlpArquivo } = require('../lib/baixar'); // NOVO (22/12/2026): casa baixa trecho do Drive pra equipe do acervo
+const { baixarTrechoYtdlpArquivo, baixarTrechoDriveArquivo } = require('../lib/baixar'); // NOVO (22/12/2026): casa baixa trecho do Drive pra equipe do acervo
 
 const router = express.Router();
 let ultimaChamada = null;
@@ -82,7 +82,11 @@ async function gerarPuro(msgs, b, midiasEntrada) {
   let sistemaTexto = sistema ? textoDe(sistema) : undefined;
   const linkVideo = (prompt.match(/https?:\/\/[^\s"'<>]+/i) || [])[0];
   if (!midias && linkVideo && /(assista|ou[çc]a|v[íi]deo|áudio|audio|idioma|dublado|legenda)/i.test((sistemaTexto || '') + ' ' + prompt)) {
-    const trecho = await baixarTrechoYtdlpArquivo(linkVideo, 90, 45000).catch(() => null);
+    // NOVO (23/12/2026): Drive baixa so o comeco do arquivo (Range);
+    // yt-dlp nao corta Drive e o filme inteiro estourava o teto.
+    const trecho = /drive\.google\.com/i.test(linkVideo)
+      ? await baixarTrechoDriveArquivo(linkVideo, 45000).catch(() => null)
+      : await baixarTrechoYtdlpArquivo(linkVideo, 90, 45000).catch(() => null);
     if (trecho && trecho.buf && trecho.buf.length <= 8 * 1024 * 1024) {
       midias = [{ tipo: 'video', mime: trecho.mime || 'video/mp4', base64: trecho.buf.toString('base64') }];
     } else {
