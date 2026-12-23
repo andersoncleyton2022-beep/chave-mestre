@@ -84,6 +84,7 @@ async function gerarPuro(msgs, b, midiasEntrada) {
   if (!midias && linkVideo && /(assista|ou[çc]a|v[íi]deo|áudio|audio|idioma|dublado|legenda)/i.test((sistemaTexto || '') + ' ' + prompt)) {
     // NOVO (23/12/2026): Drive baixa so o comeco do arquivo (Range);
     // yt-dlp nao corta Drive e o filme inteiro estourava o teto.
+    console.warn('[equipe-link] link=' + linkVideo.slice(0, 90));
     const trecho = /drive\.google\.com/i.test(linkVideo)
       ? await baixarTrechoDriveArquivo(linkVideo, 45000).catch(() => null)
       : await baixarTrechoYtdlpArquivo(linkVideo, 90, 45000).catch(() => null);
