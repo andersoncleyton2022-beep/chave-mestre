@@ -335,3 +335,16 @@ router.get('/diag-geo-yt', (req, res) => {
 });
 
 module.exports = router;
+
+// NOVO (24/12/2026): diagnostico do rodizio de cookies do YouTube
+// (duas contas) e do corte de tempo. Mostra as contas na lista, a
+// ultima tentativa (porta, indisponivel, erro de conta, tempo e erro),
+// sem chave nenhuma. Tambem serve de prova de que a versao nova entrou.
+router.get('/diag-rodizio-yt', (req, res) => {
+  const baixar = require('../lib/baixar');
+  res.json({
+    ok: true, versao: 'rodizio-yt-2contas-2026-12-24',
+    contas: baixar.contasCookiesYt ? baixar.contasCookiesYt() : [],
+    ultimo: baixar.ultimoRodizioYt ? baixar.ultimoRodizioYt() : null,
+  });
+});
