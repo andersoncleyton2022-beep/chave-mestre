@@ -300,4 +300,16 @@ router.get('/capacidades', (req, res) => {
   res.json(require('../lib/docs').resumoCapacidades(store.all()));
 });
 
+// NOVO (24/12/2026): diagnostico do audio do YouTube. Mostra o ultimo
+// erro real do yt-dlp e o ultimo audio que baixou, sem chave nenhuma.
+// Tambem serve de prova de que a versao nova entrou no ar.
+router.get('/diag-audio-yt', (req, res) => {
+  const baixar = require('../lib/baixar');
+  res.json({
+    ok: true, versao: 'audio-yt-v2-2026-12-24',
+    ultimoErro: baixar.ultimoErroAudioYt ? baixar.ultimoErroAudioYt() : null,
+    ultimoOk: baixar.ultimoOkAudioYt ? baixar.ultimoOkAudioYt() : null,
+  });
+});
+
 module.exports = router;
