@@ -348,3 +348,18 @@ router.get('/diag-rodizio-yt', (req, res) => {
     ultimo: baixar.ultimoRodizioYt ? baixar.ultimoRodizioYt() : null,
   });
 });
+
+// NOVO (24/12/2026): diagnostico do corte de tempo da busca YouTube
+// (filtro regional + orcamento). Mostra a ultima busca com candidatos,
+// filtrados regionais e se o orcamento estourou, sem chave nenhuma.
+// Tambem serve de prova de que a versao nova entrou no ar.
+router.get('/diag-tempo-yt', (req, res) => {
+  const chat = require('../lib/chat');
+  const baixar = require('../lib/baixar');
+  res.json({
+    ok: true, versao: 'tempo-yt-filtro-regional-2026-12-24',
+    contas: baixar.contasCookiesYt ? baixar.contasCookiesYt() : [],
+    ultimaBusca: chat.ultimoBuscaYt5 ? chat.ultimoBuscaYt5() : null,
+    ultimaTentativa: baixar.ultimoRodizioYt ? baixar.ultimoRodizioYt() : null,
+  });
+});
