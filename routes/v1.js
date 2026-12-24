@@ -323,4 +323,15 @@ router.get('/diag-busca-yt', (req, res) => {
   });
 });
 
+// NOVO (24/12/2026): diagnostico do geo-bypass Brasil do YouTube.
+// Mostra a ultima tentativa (rotulo, se foi indisponivel, tempo e erro),
+// sem chave nenhuma. Tambem serve de prova de que a versao nova entrou.
+router.get('/diag-geo-yt', (req, res) => {
+  const baixar = require('../lib/baixar');
+  res.json({
+    ok: true, versao: 'geo-yt-br-2026-12-24',
+    ultimo: baixar.ultimoGeoYt ? baixar.ultimoGeoYt() : null,
+  });
+});
+
 module.exports = router;
