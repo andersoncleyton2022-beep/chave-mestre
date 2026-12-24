@@ -312,4 +312,15 @@ router.get('/diag-audio-yt', (req, res) => {
   });
 });
 
+// NOVO (24/12/2026): diagnostico da busca do YouTube com 5 resultados.
+// Mostra os candidatos da ultima busca de audio/video e qual deles baixou,
+// sem chave nenhuma. Tambem serve de prova de que a versao nova entrou.
+router.get('/diag-busca-yt', (req, res) => {
+  const chat = require('../lib/chat');
+  res.json({
+    ok: true, versao: 'busca-yt-5-2026-12-24',
+    ultimo: chat.ultimoBuscaYt5 ? chat.ultimoBuscaYt5() : null,
+  });
+});
+
 module.exports = router;
