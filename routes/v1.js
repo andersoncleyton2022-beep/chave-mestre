@@ -126,7 +126,7 @@ router.post('/chat/completions', wrap(async (req, res) => {
   res.setHeader('X-Chave-Mestra-Modo', modo);
   const midiasEntrada = midiasDe(ultima);
   const gerar = async () => (modo === 'agente'
-    ? (await responderChat(prompt.replace(/^\s*\[[^\]\n]{1,80}\]:\s*/, '') || 'Descreva o que tem nesta mídia.', { midiasEntrada, origem: 'Diamante Bot' })).text || '' // NOVO (fila de desejos): origem
+    ? (await responderChat(prompt.replace(/^\s*\[[^\]\n]{1,80}\]:\s*/, '') || 'Descreva o que tem nesta mídia.', { midiasEntrada, origem: 'Diamante Bot', historico, remetente: (prompt.match(/^\s*\[([^\]\n]{1,80})\]:/) || [])[1] || '' })).text || '' // NOVO (fila de desejos): origem; NOVO (25/12/2026): remetente do [Nome]: e historico vao junto pro dono ser reconhecido e pra contagem do acervo
     : gerarPuro(msgs.length ? msgs : [{ role: 'user', content: prompt }], b, midiasEntrada));
 
   const id = 'chatcmpl-chave-mestra-' + Date.now();
@@ -184,7 +184,7 @@ router.post('/chat', wrap(async (req, res) => {
     const mensagem = b.query.message.trim();
     if (!mensagem) return res.json({ replies: [] });
     try {
-      const r = await responderChat(mensagem, { origem: 'AutoResponder' }); // NOVO (fila de desejos): origem
+      const r = await responderChat(mensagem, { origem: 'AutoResponder', remetente: b.query.groupParticipant || b.query.sender || '' }); // NOVO (fila de desejos): origem; NOVO (25/12/2026): remetente pro dono ser reconhecido
       const texto = String(r.text || '').trim() || 'Não consegui concluir esse pedido.';
       return res.json({ replies: [{ message: texto }] });
     } catch (e) {
@@ -203,6 +203,7 @@ router.post('/chat', wrap(async (req, res) => {
     origem: optString(b.origem || b.projeto || req.headers['x-origem'], 'origem', 60),
     provider: optString(b.provider, 'provider', 100),
     historico: Array.isArray(b.historico) ? b.historico : undefined,
+    remetente: optString(b.remetente || b.nome || b.telefone || b.sender, 'remetente', 120), // NOVO (25/12/2026): quem mandou, pro dono ser reconhecido
     midiasEntrada,
   });
   res.json({ ok: true, ...r });
@@ -361,5 +362,17 @@ router.get('/diag-tempo-yt', (req, res) => {
     contas: baixar.contasCookiesYt ? baixar.contasCookiesYt() : [],
     ultimaBusca: chat.ultimoBuscaYt5 ? chat.ultimoBuscaYt5() : null,
     ultimaTentativa: baixar.ultimoRodizioYt ? baixar.ultimoRodizioYt() : null,
+  });
+});
+
+// NOVO (25/12/2026): diagnostico da contagem do acervo + reconhecimento
+// do dono. Mostra a ultima contagem real (total e divisao por tipo) e se
+// o dono foi reconhecido nela, sem numero nem nome de ninguem. Tambem
+// serve de prova de que a versao nova entrou no ar.
+router.get('/diag-acervo-dono', (req, res) => {
+  const chat = require('../lib/chat');
+  res.json({
+    ok: true, versao: 'acervo-dono-honesto-2026-12-25',
+    ultimo: chat.ultimoAcervoDono ? chat.ultimoAcervoDono() : null,
   });
 });
