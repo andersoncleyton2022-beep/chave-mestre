@@ -1042,6 +1042,60 @@
     if (b && b.dataset.tab === 'desejos') carregarDesejos();
   });
 
+  // ---------- painel de projetos (NOVO 25/12/2026) ----------
+  // Um cartão por projeto, só com dado real que a Casa devolve em
+  // GET /admin/projetos. Sem chamada registrada com nome, o cartão diz
+  // isso — nada de número fingido.
+  const SITUACAO_PROJETO = {
+    chamando: '🟢 chamando a Casa',
+    'aguardando-primeira-chamada': '🟡 chave-filha pronta, aguardando a primeira chamada com nome',
+    'aguardando-chave-propria': '⏳ aguardando chave própria (ainda entra com a Chave Mestra)',
+    'espaco-guardado': 'espaço guardado pro próximo projeto',
+  };
+  function tempoLegivel(ms) {
+    if (ms === null || ms === undefined) return '—';
+    return ms >= 1000 ? (ms / 1000).toFixed(1).replace('.', ',') + 's' : ms + 'ms';
+  }
+  async function carregarProjetos() {
+    const box = $('projetosLista');
+    if (!box) return;
+    box.textContent = 'Carregando...';
+    try {
+      const r = await api('/admin/projetos');
+      box.textContent = '';
+      if (r.aviso) box.appendChild(el('p', { class: 'muted small-text', text: '⚠ ' + r.aviso }));
+      (r.projetos || []).forEach((p) => {
+        const linhas = [
+          SITUACAO_PROJETO[p.situacao] || p.situacao,
+          'Chamadas hoje: ' + p.chamadasHoje + ' · erros hoje: ' + p.errosHoje + ' · tempo médio hoje: ' + tempoLegivel(p.tempoMedioMsHoje),
+          p.ultimaChamada
+            ? 'Última chamada: ' + new Date(p.ultimaChamada).toLocaleString('pt-BR') + (p.ultimaIa ? ' · IA: ' + p.ultimaIa : '')
+            : 'Última chamada: ainda nenhuma registrada com o nome dele',
+        ];
+        box.appendChild(el('div', { class: 'item projeto' },
+          el('div', { class: 'head' },
+            el('strong', { text: p.icone + ' ' + p.nome }),
+            el('span', { class: 'badge', text: p.chaveFilha ? 'chave-filha' : 'sem chave-filha ainda' })),
+          linhas.map((l) => el('div', { class: 'url', text: l }))));
+      });
+      if (r.proximoProjeto) {
+        box.appendChild(el('div', { class: 'item projeto proximo' },
+          el('div', { class: 'head' }, el('strong', { text: r.proximoProjeto.icone + ' ' + r.proximoProjeto.nome })),
+          el('div', { class: 'url', text: SITUACAO_PROJETO[r.proximoProjeto.situacao] || '' }),
+          el('div', { class: 'url', text: r.proximoProjeto.comoNasce || '' })));
+      }
+      const rodape = [];
+      if (r.chamadasDoDonoHoje) rodape.push('Suas chamadas hoje (painel/testes, e o Bot por enquanto): ' + r.chamadasDoDonoHoje);
+      if (r.chamadasSemNomeHoje) rodape.push('Chamadas de hoje de antes do painel, sem nome guardado: ' + r.chamadasSemNomeHoje + ' (não atribuídas a ninguém)');
+      if (rodape.length) box.appendChild(el('p', { class: 'muted small-text', text: rodape.join(' · ') }));
+    } catch (e) { box.textContent = ''; box.appendChild(el('p', { class: 'muted', text: 'Não consegui carregar os projetos: ' + e.message })); }
+  }
+  if ($('projetosBtn')) $('projetosBtn').onclick = () => carregarProjetos();
+  $('tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-tab]');
+    if (b && b.dataset.tab === 'projetos') carregarProjetos();
+  });
+
   function carregarTudo() { carregarItens(true).catch((e) => toast(e.message)); carregarStats(); }
 
   // entrada automática se a aba já tinha sessão

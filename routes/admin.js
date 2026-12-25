@@ -305,4 +305,16 @@ router.post('/busca', wrap(async (req, res) => {
   res.json({ ok: true, ...r });
 }));
 
+// PAINEL DE PROJETOS (NOVO 25/12/2026, aprovado pelo dono): um cartão por
+// projeto (Diamante Bot, Acervo, Diamante Mangá + espaço pro próximo) só
+// com dado real do histórico — última chamada, chamadas/erros de hoje,
+// última IA e tempo médio. Chave-filha ganha nome pela posição em
+// CLIENT_KEYS (ver lib/projetos.js); nenhuma chave é trocada em projeto
+// nenhum e nenhuma chave aparece na resposta. Só a Chave Mestra entra
+// (requireMaster no server.js). Uso: GET /admin/projetos
+const projetosPainel = require('../lib/projetos');
+router.get('/projetos', wrap(async (req, res) => {
+  res.json({ ok: true, ...(await projetosPainel.painel()) });
+}));
+
 module.exports = router;

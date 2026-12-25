@@ -100,3 +100,7 @@ dialog.lb::backdrop{background:#000}
 .md h1{font-size:1.3rem;margin:.6em 0 .3em}
 .md .card h2 code{color:var(--ac);font-size:.95rem;word-break:break-all}
 .md .card p{margin:.35em 0}
+
+/* NOVO (25/12/2026): painel de projetos */
+.item.projeto .url{color:var(--tx);font-size:.9rem}
+.item.projeto.proximo{border-style:dashed;opacity:.75}

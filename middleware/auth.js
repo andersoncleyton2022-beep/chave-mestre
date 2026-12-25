@@ -3,6 +3,10 @@
 const cfg = require('../lib/config');
 const { safeEqual } = require('../lib/crypto');
 const { ApiError } = require('../lib/errors');
+// NOVO (25/12/2026, painel de projetos): traduz a posição da chave-filha
+// em nome do projeto (acervo, manga...), sem guardar a chave. Ver
+// lib/projetos.js — as chaves atuais continuam valendo, nada muda nelas.
+const projetos = require('../lib/projetos');
 
 const fails = new Map(); // ip -> { n, reset }
 setInterval(() => {
@@ -40,7 +44,15 @@ function makeCheck(allowClientKeys) {
     let ok = false;
     if (key) {
       ok = safeEqual(key, cfg.MASTER_KEY);
-      if (!ok && allowClientKeys) ok = cfg.CLIENT_KEYS.map((c) => safeEqual(key, c)).some(Boolean);
+      // NOVO (25/12/2026, painel de projetos): quem chamou, só pelo nome.
+      // MASTER_KEY = 'dono' (painel/testes e, por enquanto, o Diamante
+      // Bot); chave-filha = nome do projeto pela posição em CLIENT_KEYS.
+      if (ok) req.projeto = 'dono';
+      if (!ok && allowClientKeys) {
+        const posicao = cfg.CLIENT_KEYS.findIndex((c) => safeEqual(key, c));
+        ok = posicao >= 0;
+        if (ok) req.projeto = projetos.projetoDaPosicao(posicao);
+      }
     }
     if (!ok) {
       if (!f) { f = { n: 0, reset: now + cfg.AUTH_FAIL_WINDOW_MS }; fails.set(req.ip, f); }
