@@ -376,3 +376,17 @@ router.get('/diag-acervo-dono', (req, res) => {
     ultimo: chat.ultimoAcervoDono ? chat.ultimoAcervoDono() : null,
   });
 });
+
+// NOVO (28/12/2026): diagnostico da musica uma so + reserva KnightBot.
+// Mostra a ultima busca de audio com duracoes, filtrados e via do
+// sucesso, e a ultima tentativa da reserva, sem chave nenhuma. Tambem
+// serve de prova de que a versao nova entrou no ar.
+router.get('/diag-audio-v3', (req, res) => {
+  const chat = require('../lib/chat');
+  const baixar = require('../lib/baixar');
+  res.json({
+    ok: true, versao: 'audio-duracao-knightbot-2026-12-28',
+    ultimaBusca: chat.ultimoAudioV3 ? chat.ultimoAudioV3() : null,
+    knightbot: baixar.ultimoKnightBot ? baixar.ultimoKnightBot() : null,
+  });
+});
