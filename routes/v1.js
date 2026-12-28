@@ -539,3 +539,15 @@ router.get('/diag-video-apify-v3', (req, res) => {
     apify: baixar.ultimoApify ? baixar.ultimoApify() : null,
   });
 });
+
+// NOVO (28/12/2026, aprovado pelo dono): diagnostico da vigia dos
+// cookies (18s sem baixar corta e pula; download andando estende
+// ate 60s). Prova de que a versao nova entrou no ar.
+router.get('/diag-cookies-vigia', (req, res) => {
+  const baixar = require('../lib/baixar');
+  res.json({
+    ok: true, versao: 'cookies-prazo-vigia-2026-12-28',
+    tetos: { totalMs: 78000, cookiesMs: 18000, cookiesEstendidoMs: 60000 },
+    ultimoPrazo: baixar.ultimoPrazoYtV2 ? baixar.ultimoPrazoYtV2() : null,
+  });
+});
