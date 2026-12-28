@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b0d12">
   <title>Chave Mestra</title>
-  <link rel="stylesheet" href="style.css?v=20">
+  <link rel="stylesheet" href="style.css?v=21">
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
@@ -43,6 +43,7 @@
     <button data-tab="backup">Backup</button>
     <button data-tab="desejos">Desejos</button>
     <button data-tab="projetos">Projetos</button>
+    <button data-tab="logs">Logs 📶</button>
   </nav>
 
   <!-- ITENS -->
@@ -169,6 +170,21 @@
     </div>
   </section>
 
+  <!-- LOGS AO VIVO (NOVO 28/12/2026): erros e avisos da Casa com
+       hora/minuto, últimas 24 horas, atualizando sozinho. -->
+  <section id="tab-logs" class="tab" hidden>
+    <div class="card">
+      <h2>📶 Logs ao vivo</h2>
+      <p class="muted">Cada erro e aviso da Casa, com hora e minuto. Guarda <b>24 horas</b> e atualiza sozinho a cada 10 segundos com a aba aberta.</p>
+      <div class="row">
+        <button id="logsBtn" class="ghost small">Atualizar</button>
+        <button id="logsFiltro" class="ghost small">Mostrando: tudo</button>
+      </div>
+      <p id="logsResumo" class="muted small-text"></p>
+      <div id="logsLista"></div>
+    </div>
+  </section>
+
   <!-- BACKUP -->
   <section id="tab-backup" class="tab" hidden>
     <div class="card">
@@ -235,7 +251,7 @@
 </dialog>
 
 <div id="toast" class="toast" hidden></div>
-<script src="app.js?v=20"></script>
+<script src="app.js?v=21"></script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {

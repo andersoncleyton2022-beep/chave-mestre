@@ -314,7 +314,46 @@ router.post('/busca', wrap(async (req, res) => {
 // (requireMaster no server.js). Uso: GET /admin/projetos
 const projetosPainel = require('../lib/projetos');
 router.get('/projetos', wrap(async (req, res) => {
-  res.json({ ok: true, ...(await projetosPainel.painel()) });
+  // NOVO (28/12/2026): mesmo painel + batimento 🟢🟡🔴 em cada cartão
+  // (ping real no site do projeto + erros recentes do histórico).
+  res.json({ ok: true, ...(await projetosPainel.painelComBatimento()) });
+}));
+
+// PAINEL DE LOGS AO VIVO (NOVO 28/12/2026, aprovado pelo dono): erros
+// e avisos com hora/minuto/segundo, últimas 24 horas, painel limpo.
+// Junta duas fontes reais: o caderno da Casa (lib/logs.js — console e
+// portas que responderam erro, desde que ligou) e os erros de chamada
+// do histórico no MongoDB (sobrevive a reinício). Só a Chave Mestra
+// entra (requireMaster no server.js).
+// Uso: GET /admin/logs?horas=24&limite=300
+const logsCasa = require('../lib/logs');
+router.get('/logs', wrap(async (req, res) => {
+  const horas = Math.min(24, Math.max(1, Number(req.query.horas) || 24));
+  const limite = Math.min(500, Math.max(1, parseInt(req.query.limite, 10) || 300));
+  const doHistorico = await historico.errosRecentes(horas, limite);
+  const vistos = new Set();
+  const juntas = [...logsCasa.listar(horas, limite), ...(doHistorico.logs || [])]
+    .sort((a, b) => new Date(b.em) - new Date(a.em))
+    .filter((l) => {
+      const chave = l.em + '|' + l.nivel + '|' + l.mensagem;
+      if (vistos.has(chave)) return false;
+      vistos.add(chave);
+      return true;
+    })
+    .slice(0, limite);
+  res.json({
+    ok: true,
+    versao: 'painel-logs-2026-12-28',
+    horas,
+    retencaoHoras: 24,
+    desdeQueLigou: logsCasa.desde,
+    fonteHistorico: doHistorico.fonte,
+    aviso: doHistorico.aviso || null,
+    total: juntas.length,
+    erros: juntas.filter((l) => l.nivel === 'erro').length,
+    avisos: juntas.filter((l) => l.nivel === 'aviso').length,
+    logs: juntas,
+  });
 }));
 
 module.exports = router;

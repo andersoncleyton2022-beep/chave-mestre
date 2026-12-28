@@ -1066,6 +1066,8 @@
       if (r.aviso) box.appendChild(el('p', { class: 'muted small-text', text: '⚠ ' + r.aviso }));
       (r.projetos || []).forEach((p) => {
         const linhas = [
+          // NOVO (28/12/2026): batimento 🟢🟡🔴 com o motivo real
+          p.batimento ? p.batimento.rotulo + ' — ' + p.batimento.motivo : (SITUACAO_PROJETO[p.situacao] || p.situacao),
           SITUACAO_PROJETO[p.situacao] || p.situacao,
           'Chamadas hoje: ' + p.chamadasHoje + ' · erros hoje: ' + p.errosHoje + ' · tempo médio hoje: ' + tempoLegivel(p.tempoMedioMsHoje),
           p.ultimaChamada
@@ -1075,6 +1077,7 @@
         box.appendChild(el('div', { class: 'item projeto' },
           el('div', { class: 'head' },
             el('strong', { text: p.icone + ' ' + p.nome }),
+            el('span', { class: 'sinal sinal-' + ((p.batimento && p.batimento.sinal) || 'amarelo'), text: '●' }),
             el('span', { class: 'badge', text: p.chaveFilha ? 'chave-filha' : 'sem chave-filha ainda' })),
           linhas.map((l) => el('div', { class: 'url', text: l }))));
       });
@@ -1094,6 +1097,65 @@
   $('tabs').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-tab]');
     if (b && b.dataset.tab === 'projetos') carregarProjetos();
+  });
+
+
+  // ---------- logs ao vivo (NOVO 28/12/2026) ----------
+  // Erros e avisos da Casa com hora/minuto, 24h, atualizando sozinho
+  // a cada 10s com a aba aberta. Dado real de GET /admin/logs.
+  let logsSoErros = false;
+  let logsTimer = null;
+  function horaLog(iso) {
+    const d = new Date(iso);
+    const hoje = new Date();
+    const mesmoDia = d.getDate() === hoje.getDate() && d.getMonth() === hoje.getMonth();
+    return (mesmoDia ? '' : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ')
+      + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+  async function carregarLogs() {
+    const box = $('logsLista');
+    if (!box) return;
+    try {
+      const r = await api('/admin/logs?horas=24&limite=300');
+      $('logsResumo').textContent = r.total + ' linha(s) em 24h · ' + r.erros + ' erro(s) · ' + r.avisos + ' aviso(s)'
+        + (r.aviso ? ' · ⚠ ' + r.aviso : '');
+      box.textContent = '';
+      const linhas = (r.logs || []).filter((l) => !logsSoErros || l.nivel === 'erro');
+      if (!linhas.length) {
+        box.appendChild(el('p', { class: 'muted', text: logsSoErros ? 'Nenhum erro nas últimas 24 horas. 🎉' : 'Nada por aqui nas últimas 24 horas. Casa quietinha. 🎉' }));
+        return;
+      }
+      linhas.forEach((l) => {
+        box.appendChild(el('div', { class: 'item loglinha log-' + l.nivel },
+          el('div', { class: 'head' },
+            el('strong', { text: (l.nivel === 'erro' ? '🔴 ' : '🟡 ') + horaLog(l.em) }),
+            el('span', { class: 'badge', text: l.origem || 'casa' })),
+          el('div', { class: 'url', text: l.mensagem })));
+      });
+    } catch (e) {
+      box.textContent = '';
+      box.appendChild(el('p', { class: 'muted', text: 'Não consegui carregar os logs: ' + e.message }));
+    }
+  }
+  function logsAoVivo(ligar) {
+    if (logsTimer) { clearInterval(logsTimer); logsTimer = null; }
+    if (ligar) logsTimer = setInterval(() => { if (!$('tab-logs').hidden) carregarLogs(); }, 10000);
+  }
+  if ($('logsBtn')) $('logsBtn').onclick = () => carregarLogs();
+  if ($('logsFiltro')) $('logsFiltro').onclick = () => {
+    logsSoErros = !logsSoErros;
+    $('logsFiltro').textContent = logsSoErros ? 'Mostrando: só erros' : 'Mostrando: tudo';
+    carregarLogs();
+  };
+  $('tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-tab]');
+    if (!b) return;
+    if (b.dataset.tab === 'logs') { carregarLogs(); logsAoVivo(true); } else logsAoVivo(false);
+    // Batimento dos projetos também se renova sozinho com a aba aberta
+    if (b.dataset.tab === 'projetos') {
+      if (window.__batTimer) clearInterval(window.__batTimer);
+      window.__batTimer = setInterval(() => { if (!$('tab-projetos').hidden) carregarProjetos(); }, 15000);
+    } else if (window.__batTimer) { clearInterval(window.__batTimer); window.__batTimer = null; }
   });
 
   function carregarTudo() { carregarItens(true).catch((e) => toast(e.message)); carregarStats(); }

@@ -14,6 +14,10 @@ const { ApiError } = require('./lib/errors');
 const { requireApi, requireMaster } = require('./middleware/auth');
 const rateLimit = require('./middleware/ratelimit');
 const diag = require('./middleware/diag');
+// NOVO (28/12/2026): painel de logs ao vivo — escuta console.error/warn
+// da Casa inteira pro caderno de logs (ver lib/logs.js). O que já ia
+// pros Logs do Render continua indo igual.
+require('./lib/logs').instalarConsole();
 
 const app = express();
 app.set('trust proxy', 1); // o Render fica na frente do app

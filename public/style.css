@@ -104,3 +104,14 @@ dialog.lb::backdrop{background:#000}
 /* NOVO (25/12/2026): painel de projetos */
 .item.projeto .url{color:var(--tx);font-size:.9rem}
 .item.projeto.proximo{border-style:dashed;opacity:.75}
+
+/* NOVO (28/12/2026): batimento 🟢🟡🔴 e painel de logs ao vivo */
+.sinal{font-size:1.1rem;line-height:1;animation:batida 1.6s ease-in-out infinite}
+.sinal-verde{color:#2ecc71}
+.sinal-amarelo{color:#f1c40f}
+.sinal-vermelho{color:#e74c3c;animation-duration:.7s}
+@keyframes batida{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.82)}}
+.item.loglinha{padding:8px 10px;margin-bottom:6px}
+.item.loglinha .url{color:var(--tx);font-size:.88rem;word-break:break-word}
+.item.log-erro{border-left:4px solid #e74c3c}
+.item.log-aviso{border-left:4px solid #f1c40f}

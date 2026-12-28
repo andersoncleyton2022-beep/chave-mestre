@@ -11,6 +11,9 @@ let total = 0;
 // método e o próprio req, de onde sai o modo agente/puro) para o registro de
 // histórico saber quem chamou. Ver lib/historico.js.
 const historico = require('../lib/historico');
+// NOVO (28/12/2026): painel de logs ao vivo — porta que respondeu erro
+// entra no caderno da Casa com hora/minuto (ver lib/logs.js).
+const logsCasa = require('../lib/logs');
 
 function middleware(req, res, next) {
   const ini = Date.now();
@@ -32,6 +35,8 @@ function middleware(req, res, next) {
     };
     lista.unshift(reg);
     if (lista.length > MAX) lista.pop();
+    // NOVO (28/12/2026): erro de porta no painel de logs ao vivo.
+    if (reg.status >= 400) logsCasa.registrar(reg.status >= 500 ? 'erro' : 'aviso', 'porta', reg.metodo + ' ' + reg.caminho + ' -> ' + reg.status + ' (' + reg.ms + 'ms)' + (reg.motivo ? ' | ' + reg.motivo : ''));
     // aparece nos Logs do Render
     console.log(`[v1] ${reg.metodo} ${reg.caminho} -> ${reg.status} (${reg.ms}ms)${reg.motivo ? ' | ' + reg.motivo : ''}${reg.chave ? ' | ' + reg.chave : ''}`);
   });
