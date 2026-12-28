@@ -390,3 +390,15 @@ router.get('/diag-audio-v3', (req, res) => {
     knightbot: baixar.ultimoKnightBot ? baixar.ultimoKnightBot() : null,
   });
 });
+
+// NOVO (28/12/2026): diagnostico da reserva de produtos (fake-store
+// 403/Cloudflare -> frases/DummyJSON). Mostra a ultima tentativa com
+// status dos dois lados, sem chave nenhuma. Tambem serve de prova de
+// que a versao nova entrou no ar.
+router.get('/diag-produtos-reserva', (req, res) => {
+  const chat = require('../lib/chat');
+  res.json({
+    ok: true, versao: 'produtos-reserva-2026-12-28',
+    ultimo: chat.ultimoReservaProdutos ? chat.ultimoReservaProdutos() : null,
+  });
+});
