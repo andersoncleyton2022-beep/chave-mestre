@@ -5,7 +5,7 @@
 const express = require('express');
 const cfg = require('../lib/config');
 const { safeEqual } = require('../lib/crypto');
-const { baixarYoutube, baixarYoutubeArquivo } = require('../lib/baixar');
+const { baixarYoutube, baixarYoutubeArquivo, baixarVideoApify } = require('../lib/baixar');
 
 const router = express.Router();
 
@@ -57,6 +57,13 @@ router.get('/', async (req, res) => {
       if (arquivo) direto = 'https://chave-mestre.onrender.com/midia-arquivo/' + arquivo.id + '.mp4';
     }
     if (!direto && /(youtube\.com|youtu\.be)/i.test(link)) direto = await baixarYoutube(link).catch(() => '');
+    // NOVO (28/12/2026, aprovado pelo dono): cookies recusaram o
+    // video, reserva Apify tenta antes de desistir (teto por
+    // execucao/mes e proxy residencial desligado em lib/baixar.js).
+    if (!direto && /(youtube\.com|youtu\.be)/i.test(link) && baixarVideoApify) {
+      const arquivo = await baixarVideoApify(link, 150000, '360').catch(() => null);
+      if (arquivo) direto = 'https://chave-mestre.onrender.com/midia-arquivo/' + arquivo.id + '.mp4';
+    }
     if (!direto && /tiktok\.com/i.test(link)) direto = await viaTikwm(link).catch(() => '');
     if (!direto && /(twitter\.com|x\.com)/i.test(link)) direto = await viaFxTwitter(link).catch(() => '');
     if (!direto) direto = await viaFreeApi(link).catch(() => '');

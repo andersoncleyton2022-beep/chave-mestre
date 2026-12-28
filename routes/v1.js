@@ -488,3 +488,19 @@ router.get('/diag-invidious-v2', (req, res) => {
   baixar.diagnosticarInvidiousV2(link).catch(() => {});
   return res.json({ ok: true, versao: 'diag-invidious-render-v2-2026-12-28', iniciado: true });
 });
+
+// NOVO (28/12/2026, aprovado pelo dono): diagnostico da reserva
+// Apify de video. Mostra contas cadastradas (so apelidos), ultima
+// busca de video e ultima tentativa da reserva com tetos e uso do
+// mes, sem token nenhum. Tambem serve de prova de que a versao
+// nova entrou no ar.
+router.get('/diag-video-apify', (req, res) => {
+  const chat = require('../lib/chat');
+  const baixar = require('../lib/baixar');
+  res.json({
+    ok: true, versao: 'video-apify-reserva-2026-12-28',
+    contas: baixar.contasApify ? baixar.contasApify() : [],
+    ultimaBusca: chat.ultimoVideoV3 ? chat.ultimoVideoV3() : null,
+    apify: baixar.ultimoApify ? baixar.ultimoApify() : null,
+  });
+});
