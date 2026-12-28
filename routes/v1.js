@@ -431,3 +431,32 @@ router.get('/diag-yt-clientes', (req, res) => {
   baixar.diagnosticarYtClientes(link).catch(() => {});
   return res.json({ ok: true, versao: 'diag-yt-clientes-2026-12-28', iniciado: true });
 });
+
+// NOVO (28/12/2026, aprovado pelo dono): diagnostico unico do
+// Invidious saindo do Render. SO a MASTER_KEY abre. Sem ?ultimo=1
+// comeca a rodada em segundo plano (uma por vez) e responde na
+// hora; com ?ultimo=1 so mostra andamento/resultado guardado.
+// Nao entra no caminho do bot e nao devolve URL assinada.
+router.get('/diag-invidious', (req, res) => {
+  const cfg = require('../lib/config');
+  const { safeEqual } = require('../lib/crypto');
+  const auth = String(req.headers.authorization || '').trim();
+  const chave = String(req.headers['x-master-key'] || (auth.match(/^Bearer\s+(.+)$/i) || [])[1] || '').trim();
+  if (!chave || !safeEqual(chave, cfg.MASTER_KEY)) {
+    throw new ApiError(401, 'Esta porta só abre com a MASTER_KEY (header x-master-key ou Authorization: Bearer).', 'nao_autorizado');
+  }
+  const baixar = require('../lib/baixar');
+  if (String(req.query.ultimo || '') === '1') {
+    return res.json({ ok: true, versao: 'diag-invidious-render-2026-12-28', ultimo: baixar.ultimoDiagInvidious() });
+  }
+  const link = String(req.query.link || '');
+  if (!/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)[A-Za-z0-9_-]{11}/.test(link)) {
+    return res.status(400).json({ ok: false, erro: 'manda ?link= com um video do YouTube' });
+  }
+  const atual = baixar.ultimoDiagInvidious();
+  if (atual && atual.rodando) {
+    return res.json({ ok: true, versao: 'diag-invidious-render-2026-12-28', iniciado: false, ocupado: true, ultimo: atual });
+  }
+  baixar.diagnosticarInvidious(link).catch(() => {});
+  return res.json({ ok: true, versao: 'diag-invidious-render-2026-12-28', iniciado: true });
+});
