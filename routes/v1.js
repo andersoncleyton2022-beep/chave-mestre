@@ -515,7 +515,7 @@ router.get('/diag-video-apify-v2', (req, res) => {
   res.json({
     ok: true, versao: 'video-apify-tempos-2026-12-28',
     contas: baixar.contasApify ? baixar.contasApify() : [],
-    tetos: { totalMs: 78000, cookiesMs: 18000, apifyContaMs: 50000 },
+    tetos: { totalMs: 78000, cookiesMs: 18000, apifyContaMs: 32000 },
     ultimaBusca: chat.ultimoVideoV4 ? chat.ultimoVideoV4() : null,
     apify: baixar.ultimoApify ? baixar.ultimoApify() : null,
   });
