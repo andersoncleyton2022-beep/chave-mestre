@@ -551,3 +551,16 @@ router.get('/diag-cookies-vigia', (req, res) => {
     ultimoPrazo: baixar.ultimoPrazoYtV2 ? baixar.ultimoPrazoYtV2() : null,
   });
 });
+
+// NOVO (28/12/2026, prova do dono no grupo): diagnostico da V7 do
+// video falado (cookies tentam ate 3 candidatos com pulo
+// automatico). Mostra a ultima busca com etapas e tempos, sem
+// token nenhum. Prova de que a versao nova entrou no ar.
+router.get('/diag-video-cookies-v7', (req, res) => {
+  const chat = require('../lib/chat');
+  res.json({
+    ok: true, versao: 'video-cookies-candidatos-v7-2026-12-28',
+    tetos: { totalMs: 78000, cookiesCandidatos: 3, restoMinimoSeguinteMs: 28000 },
+    ultimaBusca: chat.ultimoVideoV7 ? chat.ultimoVideoV7() : null,
+  });
+});
