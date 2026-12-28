@@ -460,3 +460,31 @@ router.get('/diag-invidious', (req, res) => {
   baixar.diagnosticarInvidious(link).catch(() => {});
   return res.json({ ok: true, versao: 'diag-invidious-render-2026-12-28', iniciado: true });
 });
+
+// NOVO (28/12/2026, mesmo diagnostico aprovado): segunda sonda
+// do Invidious, depois do 403 nos metadados a partir do Render.
+// SO a MASTER_KEY abre, uma rodada por vez, resultado guardado
+// em ?ultimo=1, sem URL assinada no retorno.
+router.get('/diag-invidious-v2', (req, res) => {
+  const cfg = require('../lib/config');
+  const { safeEqual } = require('../lib/crypto');
+  const auth = String(req.headers.authorization || '').trim();
+  const chave = String(req.headers['x-master-key'] || (auth.match(/^Bearer\s+(.+)$/i) || [])[1] || '').trim();
+  if (!chave || !safeEqual(chave, cfg.MASTER_KEY)) {
+    throw new ApiError(401, 'Esta porta só abre com a MASTER_KEY (header x-master-key ou Authorization: Bearer).', 'nao_autorizado');
+  }
+  const baixar = require('../lib/baixar');
+  if (String(req.query.ultimo || '') === '1') {
+    return res.json({ ok: true, versao: 'diag-invidious-render-v2-2026-12-28', ultimo: baixar.ultimoDiagInvidiousV2() });
+  }
+  const link = String(req.query.link || '');
+  if (!/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)[A-Za-z0-9_-]{11}/.test(link)) {
+    return res.status(400).json({ ok: false, erro: 'manda ?link= com um video do YouTube' });
+  }
+  const atual = baixar.ultimoDiagInvidiousV2();
+  if (atual && atual.rodando) {
+    return res.json({ ok: true, versao: 'diag-invidious-render-v2-2026-12-28', iniciado: false, ocupado: true, ultimo: atual });
+  }
+  baixar.diagnosticarInvidiousV2(link).catch(() => {});
+  return res.json({ ok: true, versao: 'diag-invidious-render-v2-2026-12-28', iniciado: true });
+});
