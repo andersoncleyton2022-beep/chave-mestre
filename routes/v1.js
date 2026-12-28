@@ -520,3 +520,22 @@ router.get('/diag-video-apify-v2', (req, res) => {
     apify: baixar.ultimoApify ? baixar.ultimoApify() : null,
   });
 });
+
+// NOVO (28/12/2026, aprovado pelo dono): diagnostico da conta
+// morta + filtro de duracao no video. Mostra contas cadastradas,
+// vivas e marcadas mortas (so apelidos e motivo, sem token), a
+// ultima busca de video com duracoes e filtrados, e a ultima
+// tentativa da reserva. Prova de que a versao nova entrou no ar.
+router.get('/diag-video-apify-v3', (req, res) => {
+  const chat = require('../lib/chat');
+  const baixar = require('../lib/baixar');
+  res.json({
+    ok: true, versao: 'video-duracao-conta-morta-2026-12-28',
+    contas: baixar.contasApify ? baixar.contasApify() : [],
+    contasVivas: baixar.contasVivasApify ? baixar.contasVivasApify() : [],
+    contasMortas: baixar.contasMortasApify ? baixar.contasMortasApify() : [],
+    tetos: { totalMs: 78000, cookiesMs: 18000, apifyCandidato1Ms: 32000, duracaoVideoSeg: 600 },
+    ultimaBusca: chat.ultimoVideoV6 ? chat.ultimoVideoV6() : null,
+    apify: baixar.ultimoApify ? baixar.ultimoApify() : null,
+  });
+});
