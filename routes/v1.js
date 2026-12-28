@@ -504,3 +504,19 @@ router.get('/diag-video-apify', (req, res) => {
     apify: baixar.ultimoApify ? baixar.ultimoApify() : null,
   });
 });
+
+// NOVO (28/12/2026, pedido do dono): diagnostico dos tempos por
+// etapa do video falado (cookies teto 18s -> Apify teto 38s por
+// conta -> proxima conta com o resto). Prova de que a versao nova
+// entrou no ar e mostra onde o tempo foi gasto, sem token nenhum.
+router.get('/diag-video-apify-v2', (req, res) => {
+  const chat = require('../lib/chat');
+  const baixar = require('../lib/baixar');
+  res.json({
+    ok: true, versao: 'video-apify-tempos-2026-12-28',
+    contas: baixar.contasApify ? baixar.contasApify() : [],
+    tetos: { totalMs: 78000, cookiesMs: 18000, apifyContaMs: 38000 },
+    ultimaBusca: chat.ultimoVideoV4 ? chat.ultimoVideoV4() : null,
+    apify: baixar.ultimoApify ? baixar.ultimoApify() : null,
+  });
+});
