@@ -402,3 +402,32 @@ router.get('/diag-produtos-reserva', (req, res) => {
     ultimo: chat.ultimoReservaProdutos ? chat.ultimoReservaProdutos() : null,
   });
 });
+
+// NOVO (28/12/2026, aprovado pelo dono): diagnostico de clientes do
+// yt-dlp num video que falha. SO a MASTER_KEY abre. Sem ?ultimo=1
+// comeca a rodada em segundo plano (uma por vez) e responde na hora;
+// com ?ultimo=1 so mostra o andamento/resultado guardado. Nenhum
+// cookie nem chave no retorno.
+router.get('/diag-yt-clientes', (req, res) => {
+  const cfg = require('../lib/config');
+  const { safeEqual } = require('../lib/crypto');
+  const auth = String(req.headers.authorization || '').trim();
+  const chave = String(req.headers['x-master-key'] || (auth.match(/^Bearer\s+(.+)$/i) || [])[1] || '').trim();
+  if (!chave || !safeEqual(chave, cfg.MASTER_KEY)) {
+    throw new ApiError(401, 'Esta porta só abre com a MASTER_KEY (header x-master-key ou Authorization: Bearer).', 'nao_autorizado');
+  }
+  const baixar = require('../lib/baixar');
+  if (String(req.query.ultimo || '') === '1') {
+    return res.json({ ok: true, versao: 'diag-yt-clientes-2026-12-28', ultimo: baixar.ultimoDiagYtClientes() });
+  }
+  const link = String(req.query.link || '');
+  if (!/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)[A-Za-z0-9_-]{11}/.test(link)) {
+    return res.status(400).json({ ok: false, erro: 'manda ?link= com um video do YouTube' });
+  }
+  const atual = baixar.ultimoDiagYtClientes();
+  if (atual && atual.rodando) {
+    return res.json({ ok: true, versao: 'diag-yt-clientes-2026-12-28', iniciado: false, ocupado: true, ultimo: atual });
+  }
+  baixar.diagnosticarYtClientes(link).catch(() => {});
+  return res.json({ ok: true, versao: 'diag-yt-clientes-2026-12-28', iniciado: true });
+});
