@@ -120,3 +120,8 @@ store.init().then(() => {
 });
 
 module.exports = app;
+
+// ALIVIO DE MEMORIA (NOVO 29/12/2026, aprovado pelo dono): vigia de
+// memoria ligada desde o boot, medindo a cada 15s e guardando o pico
+// com hora pro painel de logs (ver lib/memoria.js).
+require('./lib/memoria').iniciarVigiaMemoria();

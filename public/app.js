@@ -1158,6 +1158,40 @@
     } else if (window.__batTimer) { clearInterval(window.__batTimer); window.__batTimer = null; }
   });
 
+  // ---------- vigia de memória (NOVO 29/12/2026) ----------
+  // Linha no painel de logs: uso atual contra os 512 MB, pico desde
+  // que ligou e trabalho pesado rodando/na fila. Dado real de
+  // GET /admin/memoria, renovando junto com os logs.
+  async function carregarMemoriaPainel() {
+    const box = $('memoriaResumo');
+    if (!box) return;
+    try {
+      const r = await api('/admin/memoria');
+      const m = r.memoria || {};
+      const atual = m.atual || {};
+      const pico = m.picoDesdeQueLigou || {};
+      const pesado = m.pesado || {};
+      const sinal = atual.rssMb >= 400 ? '🔴' : (atual.rssMb >= 320 ? '🟡' : '🟢');
+      box.textContent = sinal + ' Memória: ' + atual.rssMb + ' MB de ' + m.limiteMb + ' MB'
+        + ' · pico ' + pico.rssMb + ' MB às ' + horaLog(pico.em)
+        + ' · pesado: ' + (pesado.rodando || 'nenhum')
+        + ((pesado.naFila || []).length ? ' · fila: ' + pesado.naFila.join(', ') : '')
+        + ' · cache ' + Math.round((r.cache.bytes || 0) / 1048576 * 10) / 10 + '/'
+        + Math.round((r.cache.maxBytes || 0) / 1048576) + ' MB';
+    } catch (e) {
+      box.textContent = 'Memória: não consegui ler agora (' + e.message + ')';
+    }
+  }
+  $('tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-tab]');
+    if (b && b.dataset.tab === 'logs') {
+      carregarMemoriaPainel();
+      if (window.__memTimer) clearInterval(window.__memTimer);
+      window.__memTimer = setInterval(() => { if (!$('tab-logs').hidden) carregarMemoriaPainel(); }, 10000);
+    } else if (window.__memTimer) { clearInterval(window.__memTimer); window.__memTimer = null; }
+  });
+  if ($('logsBtn')) $('logsBtn').addEventListener('click', () => carregarMemoriaPainel());
+
   function carregarTudo() { carregarItens(true).catch((e) => toast(e.message)); carregarStats(); }
 
   // entrada automática se a aba já tinha sessão

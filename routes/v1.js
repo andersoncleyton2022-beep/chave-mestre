@@ -564,3 +564,26 @@ router.get('/diag-video-cookies-v7', (req, res) => {
     ultimaBusca: chat.ultimoVideoV7 ? chat.ultimoVideoV7() : null,
   });
 });
+
+// ALIVIO DE MEMORIA (NOVO 29/12/2026, aprovado pelo dono): vigia de
+// memoria da Casa — uso atual, pico desde que ligou, trabalho pesado
+// rodando/na fila, teto de bytes do cache e da midia guardada. SO a
+// MASTER_KEY abre. Tambem serve de prova de que a versao nova entrou.
+router.get('/diag-memoria', (req, res) => {
+  const cfg = require('../lib/config');
+  const { safeEqual } = require('../lib/crypto');
+  const auth = String(req.headers.authorization || '').trim();
+  const chave = String(req.headers['x-master-key'] || (auth.match(/^Bearer\s+(.+)$/i) || [])[1] || '').trim();
+  if (!chave || !safeEqual(chave, cfg.MASTER_KEY)) {
+    throw new ApiError(401, 'Esta porta só abre com a MASTER_KEY (header x-master-key ou Authorization: Bearer).', 'nao_autorizado');
+  }
+  const baixar = require('../lib/baixar');
+  res.json({
+    ok: true,
+    versao: 'alivio-memoria-2026-12-29',
+    memoria: baixar.resumoMemoriaCasa ? baixar.resumoMemoriaCasa() : require('../lib/memoria').resumoMemoria(),
+    cache: require('../lib/cache').resumoCache(),
+    midiasGuardadas: require('../lib/midias').resumoMidias
+      ? require('../lib/midias').resumoMidias() : null,
+  });
+});

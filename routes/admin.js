@@ -357,3 +357,20 @@ router.get('/logs', wrap(async (req, res) => {
 }));
 
 module.exports = router;
+
+// ALIVIO DE MEMORIA (NOVO 29/12/2026, aprovado pelo dono): a vigia
+// de memoria aparece no painel de logs — uso atual contra os 512 MB,
+// pico desde que ligou, pesado rodando/na fila e tetos de bytes do
+// cache e da midia guardada. So a Chave Mestra entra (requireMaster
+// no server.js). Uso: GET /admin/memoria
+router.get('/memoria', wrap(async (req, res) => {
+  const baixar = require('../lib/baixar');
+  res.json({
+    ok: true,
+    versao: 'alivio-memoria-2026-12-29',
+    memoria: baixar.resumoMemoriaCasa ? baixar.resumoMemoriaCasa() : require('../lib/memoria').resumoMemoria(),
+    cache: require('../lib/cache').resumoCache(),
+    midiasGuardadas: require('../lib/midias').resumoMidias
+      ? require('../lib/midias').resumoMidias() : null,
+  });
+}));
