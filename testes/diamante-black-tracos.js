@@ -9,12 +9,15 @@ const { ALMA_VERSAO, TETOS_TRACOS, TRACOS, tracosLigados, validarTracos, formata
 const { montarPrompt } = require('../lib/diamante-black-alma');
 
 const resumo = validarTracos();
-assert.strictEqual(ALMA_VERSAO, 'alma-v1.1-traco-paciencia');
-assert.strictEqual(resumo.ligados, 1);
-assert.ok(resumo.totalCaracteres >= 600 && resumo.totalCaracteres <= TETOS_TRACOS.porTraco);
+assert.strictEqual(ALMA_VERSAO, 'alma-v1.2-traco-sabedoria');
+assert.strictEqual(resumo.ligados, 2);
+assert.ok(resumo.totalCaracteres >= 1200 && resumo.totalCaracteres <= TETOS_TRACOS.totalPrompt);
 assert.strictEqual(tracosLigados()[0].id, 'paciencia');
 assert.strictEqual(tracosLigados()[0].fonte, 'Turquesa');
-console.log('OK 1 - paciencia ligada dentro do teto:', resumo.totalCaracteres, 'caracteres');
+assert.strictEqual(tracosLigados()[1].id, 'sabedoria');
+assert.strictEqual(tracosLigados()[1].fonte, 'Claude');
+assert.ok(tracosLigados()[1].texto.length >= 600 && tracosLigados()[1].texto.length <= TETOS_TRACOS.porTraco);
+console.log('OK 1 - paciencia e sabedoria ligadas dentro do teto:', resumo.totalCaracteres, 'caracteres');
 
 const prompt = montarPrompt({
   personalidadeAtual: '(personalidade atual da Casa, inteira)',
@@ -24,6 +27,7 @@ const prompt = montarPrompt({
 assert.ok(prompt.includes('(personalidade atual da Casa, inteira)'), 'personalidade atual preservada');
 assert.ok(prompt.includes('identidade e Diamante Black'), 'identidade Diamante Black');
 assert.ok(prompt.includes('PACIENCIA (fonte: Turquesa)'), 'traco paciencia no prompt');
+assert.ok(prompt.includes('SABEDORIA (fonte: Claude)'), 'traco sabedoria no prompt');
 assert.ok(prompt.includes('ordem/correcao do pai > identidade Diamante Black'), 'precedencia escrita');
 assert.ok(prompt.indexOf('PACIENCIA') < prompt.indexOf('REGRAS DE CORRECAO'), 'traco antes das regras');
 console.log('OK 2 - prompt com personalidade, alma, paciencia e precedencia');
