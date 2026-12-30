@@ -1291,7 +1291,18 @@
       if (!(r.documentos || []).length) { box.appendChild(el('p', { class: 'muted small-text', text: 'Nenhum documento guardado ainda.' })); return; }
       r.documentos.forEach((d) => box.appendChild(el('div', { class: 'item db-item' },
         el('div', { class: 'head' }, el('strong', { text: d.titulo }), el('span', { class: 'badge', text: d.nivel + ' · ' + d.pedacos + ' pedaços' })),
-        el('div', { class: 'muted small-text', text: (d.fonte || '') + ' · ' + d.caracteres + ' caracteres · ' + dbData(d.data) }))));
+        el('div', { class: 'muted small-text', text: (d.fonte || '') + ' · ' + d.caracteres + ' caracteres · ' + dbData(d.data) }),
+        // NOVO (30/12/2026, pedido do dono): excluir documento com
+        // confirmacao na tela, mostrando titulo e pedacos.
+        el('button', { class: 'small danger', text: 'Excluir', onclick: async (ev) => {
+          if (!confirm('Excluir "' + d.titulo + '" e os ' + d.pedacos + ' pedaços dele do MongoDB? Não tem desfazer.')) return;
+          const btn = ev.currentTarget; busy(btn, true, 'Excluindo...');
+          try {
+            const rr = await api('/admin/diamante-black/documentos/excluir', { method: 'POST', body: { id: d.id, confirmar: true } });
+            $('dbAlimentarMsg').textContent = rr.recado || 'Excluído.';
+            dbDocumentos();
+          } catch (e) { $('dbAlimentarMsg').textContent = e.message; busy(btn, false); }
+        } }))));
     } catch (e) { box.textContent = ''; box.appendChild(el('p', { class: 'muted small-text', text: 'Não consegui listar documentos: ' + e.message })); }
   }
   function arquivoBase64(file) {
@@ -1330,7 +1341,9 @@
       const arquivo = $('dbAlimArquivo').files && $('dbAlimArquivo').files[0];
       const texto = $('dbAlimTexto').value.trim();
       const meta = {
-        titulo: $('dbAlimTitulo').value.trim() || (arquivo ? arquivo.name : ''),
+        // NOVO (30/12/2026): titulo vazio vai vazio; a Casa nasce o
+        // titulo do nome do arquivo/conteudo, sem nome trocado.
+        titulo: $('dbAlimTitulo').value.trim(),
         etiquetas: $('dbAlimEtiquetas').value.split(',').map((x) => x.trim()).filter(Boolean),
         nivel: $('dbAlimNivel').value,
       };
@@ -1346,7 +1359,12 @@
       }
       const r = await dbAlimentarEmFatias(bytes, meta, $('dbAlimentarMsg'));
       $('dbAlimentarMsg').textContent = r.recado || 'Guardado.';
+      // NOVO (30/12/2026): sucesso limpa titulo/texto/etiquetas/
+      // arquivo sozinho, pro proximo livro nao nascer com nome nem
+      // etiqueta do anterior (a zebra da Odisseia). Erro mantem tudo:
+      // esta limpeza so roda depois do guardar dar certo.
       $('dbAlimTexto').value = ''; $('dbAlimArquivo').value = '';
+      $('dbAlimTitulo').value = ''; $('dbAlimEtiquetas').value = '';
       dbDocumentos();
     } catch (e) { $('dbAlimentarMsg').textContent = e.message; } finally { busy(btn, false); }
   };

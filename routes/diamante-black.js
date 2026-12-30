@@ -334,7 +334,8 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
       const etiquetas = Array.isArray(corpo.etiquetas) ? corpo.etiquetas
         : String(corpo.etiquetas || '').split(',').map((x) => x.trim()).filter(Boolean);
       const resultado = await memoria.alimentar({
-        titulo: corpo.titulo || corpo.nome || 'Conteudo do pai',
+        titulo: corpo.titulo || '',
+        nomeArquivo: corpo.nome || '',
         texto: extraido.texto,
         fonte: corpo.fonte || ('oficial, ' + (corpo.nome || extraido.formato)),
         formato: extraido.formato,
@@ -342,10 +343,14 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
         etiquetas,
         quemEnsinou: acesso.quem,
       });
-      return responder(res, 201, {
-        ok: true, truncado: false,
+      // NOVO (30/12/2026): duplicado volta 200 com aviso, sem
+      // guardar de novo; titulo automatico vai dito no recado.
+      return responder(res, resultado.duplicado ? 200 : 201, {
+        ok: true, truncado: false, duplicado: Boolean(resultado.duplicado),
+        titulo_automatico: Boolean(resultado.titulo_automatico), aviso: resultado.aviso || null,
         documento: { id: resultado.documento._id, titulo: resultado.documento.titulo, fonte: resultado.documento.fonte, formato: resultado.documento.formato, caracteres: resultado.documento.caracteres, pedacos: resultado.pedacos, nivel: resultado.documento.nivel, data: resultado.documento.data },
-        recado: 'Guardei ' + resultado.pedacos + ' pedacos de "' + resultado.documento.titulo + '" no MongoDB. Agora pergunta de outro jeito que eu busco.',
+        recado: resultado.duplicado ? resultado.aviso
+          : 'Guardei ' + resultado.pedacos + ' pedacos de "' + resultado.documento.titulo + '" no MongoDB.' + (resultado.aviso ? ' ' + resultado.aviso : '') + ' Agora pergunta de outro jeito que eu busco.',
       });
     } catch (erro) { return responder(res, 400, { ok: false, erro: erro.message }); }
   }
@@ -417,7 +422,8 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
       const etiquetas = Array.isArray(envio.etiquetas) ? envio.etiquetas
         : String(envio.etiquetas || '').split(',').map((x) => x.trim()).filter(Boolean);
       const resultado = await memoria.alimentar({
-        titulo: envio.titulo || envio.nome || 'Conteudo do pai',
+        titulo: envio.titulo || '',
+        nomeArquivo: envio.nome || '',
         texto: extraido.texto,
         fonte: 'oficial, ' + (envio.nome || extraido.formato),
         formato: extraido.formato,
@@ -425,10 +431,14 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
         etiquetas,
         quemEnsinou: envio.quem,
       });
-      return responder(res, 201, {
-        ok: true, truncado: false,
+      // NOVO (30/12/2026): duplicado volta 200 com aviso; titulo
+      // automatico vai dito no recado.
+      return responder(res, resultado.duplicado ? 200 : 201, {
+        ok: true, truncado: false, duplicado: Boolean(resultado.duplicado),
+        titulo_automatico: Boolean(resultado.titulo_automatico), aviso: resultado.aviso || null,
         documento: { id: resultado.documento._id, titulo: resultado.documento.titulo, fonte: resultado.documento.fonte, formato: resultado.documento.formato, caracteres: resultado.documento.caracteres, pedacos: resultado.pedacos, nivel: resultado.documento.nivel, data: resultado.documento.data },
-        recado: 'Guardei ' + resultado.pedacos + ' pedacos de "' + resultado.documento.titulo + '" no MongoDB, inteiro, sem corte. Agora pergunta de outro jeito que eu busco.',
+        recado: resultado.duplicado ? resultado.aviso
+          : 'Guardei ' + resultado.pedacos + ' pedacos de "' + resultado.documento.titulo + '" no MongoDB, inteiro, sem corte.' + (resultado.aviso ? ' ' + resultado.aviso : '') + ' Agora pergunta de outro jeito que eu busco.',
       });
     } catch (erro) { return responder(res, 400, { ok: false, erro: erro.message }); }
     finally { fs.promises.unlink(envio.caminho).catch(() => {}); }
@@ -446,7 +456,28 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
     } catch (erro) { return responder(res, 500, { ok: false, erro: 'Falhei aqui dentro: ' + erro.message }); }
   }
 
-  return { conversar, ensinar, corrigir, listarMemoria, alimentar, alimentarIniciar, alimentarParte, alimentarFinalizar, listarDocumentos };
+  // NOVO (30/12/2026, pedido do dono): excluir documento, so o pai
+  // e so com confirmacao explicita no corpo (confirmar: true).
+  async function excluirDocumento(req, res) {
+    const acesso = await autorizar(req, res);
+    if (!acesso) return;
+    if (acesso.nivel !== 'so_pai') return responder(res, 403, { ok: false, erro: 'Excluir documento e so o pai.' });
+    const corpo = req.body || {};
+    if (corpo.confirmar !== true) {
+      return responder(res, 400, { ok: false, erro: 'Sem confirmacao nao excluo nada. Confirma na tela primeiro.' });
+    }
+    try {
+      const resultado = await memoria.excluirDocumento(corpo.id);
+      return responder(res, 200, {
+        ok: true, excluido: true,
+        documento: { id: resultado.documento._id, titulo: resultado.documento.titulo },
+        pedacos_excluidos: resultado.pedacos_excluidos,
+        recado: 'Exclui "' + resultado.documento.titulo + '" e os ' + resultado.pedacos_excluidos + ' pedacos dele do MongoDB.',
+      });
+    } catch (erro) { return responder(res, erro.codigo || 400, { ok: false, erro: erro.message }); }
+  }
+
+  return { conversar, ensinar, corrigir, listarMemoria, alimentar, alimentarIniciar, alimentarParte, alimentarFinalizar, listarDocumentos, excluirDocumento };
 }
 
 // Liga os handlers num router do Express da Casa, so acrescentando:
@@ -463,6 +494,7 @@ function montarRotas(app, opcoes) {
   app.post('/diamante-black/alimentar/parte', handlers.alimentarParte);
   app.post('/diamante-black/alimentar/finalizar', handlers.alimentarFinalizar);
   app.get('/diamante-black/documentos', handlers.listarDocumentos);
+  app.post('/diamante-black/documentos/excluir', handlers.excluirDocumento); // NOVO 30/12: excluir com confirmacao
   return handlers;
 }
 
