@@ -1204,6 +1204,24 @@
     if (isNaN(d)) return '';
     return d.toLocaleString('pt-BR', { timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   }
+  // NOVO (30/12/2026, pedido do dono): marcador de espaco do
+  // MongoDB — barra fina + uma linha, so numeros, carrega sozinho.
+  async function dbMarcador() {
+    const box = $('dbMarcador'); if (!box) return;
+    try {
+      const r = await api('/admin/diamante-black/marcador');
+      const cores = { verde: '#2e9e5b', amarelo: '#d9a400', vermelho: '#c0392b' };
+      const bolinha = { verde: '🟢', amarelo: '🟡', vermelho: '🔴' };
+      box.textContent = '';
+      const trilho = el('div', { style: 'height:6px;border-radius:3px;background:rgba(128,128,128,.3);overflow:hidden;margin:6px 0 4px' });
+      trilho.appendChild(el('div', { style: 'height:100%;width:' + Math.max(1, r.percentual) + '%;background:' + (cores[r.cor] || cores.verde) }));
+      box.appendChild(trilho);
+      box.appendChild(el('div', { class: 'muted small-text', text: (bolinha[r.cor] || '🟢') + ' Armário: ' + r.usado + ' de ' + r.limite + ' (' + String(r.percentual).replace('.', ',') + '%) · livre ' + r.livre + ' · ' + r.documentos + ' documentos · ' + r.pedacos + ' pedaços' }));
+    } catch (e) {
+      box.textContent = '';
+      box.appendChild(el('div', { class: 'muted small-text', text: 'Marcador do armário indisponível agora.' }));
+    }
+  }
   async function dbListar() {
     const box = $('dbLista');
     if (!box) return;
@@ -1312,7 +1330,7 @@
           try {
             const rr = await api('/admin/diamante-black/documentos/excluir', { method: 'POST', body: { id: d.id, confirmar: true } });
             $('dbAlimentarMsg').textContent = rr.recado || 'Excluído.';
-            dbDocumentos();
+            dbDocumentos(); dbMarcador();
           } catch (e) { $('dbAlimentarMsg').textContent = e.message; busy(btn, false); }
         } }))));
     } catch (e) { box.textContent = ''; box.appendChild(el('p', { class: 'muted small-text', text: 'Não consegui listar documentos: ' + e.message })); }
@@ -1377,13 +1395,13 @@
       // esta limpeza so roda depois do guardar dar certo.
       $('dbAlimTexto').value = ''; $('dbAlimArquivo').value = '';
       $('dbAlimTitulo').value = ''; $('dbAlimEtiquetas').value = '';
-      dbDocumentos();
+      dbDocumentos(); dbMarcador();
     } catch (e) { $('dbAlimentarMsg').textContent = e.message; } finally { busy(btn, false); }
   };
   if ($('dbListarBtn')) $('dbListarBtn').onclick = () => dbListar();
   $('tabs').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-tab]');
-    if (b && b.dataset.tab === 'diamante-black') { dbListar(); dbDocumentos(); }
+    if (b && b.dataset.tab === 'diamante-black') { dbMarcador(); dbListar(); dbDocumentos(); }
   });
 
   function carregarTudo() { carregarItens(true).catch((e) => toast(e.message)); carregarStats(); }
