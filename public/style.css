@@ -115,3 +115,8 @@ dialog.lb::backdrop{background:#000}
 .item.loglinha .url{color:var(--tx);font-size:.88rem;word-break:break-word}
 .item.log-erro{border-left:4px solid #e74c3c}
 .item.log-aviso{border-left:4px solid #f1c40f}
+
+/* NOVO (29/12/2026): aba Diamante Black */
+.db-resposta{margin-top:10px}
+.db-fala{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:10px;white-space:pre-wrap;word-break:break-word;margin-bottom:6px}
+.db-item .db-texto{color:var(--tx);white-space:pre-wrap;word-break:break-word}

@@ -1,11 +1,11 @@
 // Chave Mestra — PWA: cacheia SÓ o casco (tela do painel).
 // Resposta de API/painel com chave NUNCA entra no cache: vai sempre pra rede.
-const CACHE = 'chave-mestra-casco-v3'; // NOVO (25/12/2026): aba Projetos no casco
+const CACHE = 'chave-mestra-casco-v4'; // NOVO (25/12/2026): aba Projetos no casco
 const CASCO = [
   '/',
   '/index.html',
-  '/style.css?v=21',
-  '/app.js?v=21',
+  '/style.css?v=22',
+  '/app.js?v=23',
   '/manifest.json',
   '/icons/icon-192.png',
   '/icons/icon-512.png',

@@ -1192,6 +1192,97 @@
   });
   if ($('logsBtn')) $('logsBtn').addEventListener('click', () => carregarMemoriaPainel());
 
+
+  // ---------- Diamante Black (NOVO 29/12/2026) ----------
+  // Aba da memoria viva Fase 1: conversar, ensinar, corrigir e listar
+  // pela porta protegida da Casa, reaproveitando a chave ja digitada
+  // (api() manda x-master-key). Botao trava enquanto chama, pra toque
+  // duplo nao ensinar nem gastar cerebro duas vezes. Texto guardado
+  // entra na tela so via textContent (el), nunca como HTML.
+  function dbData(iso) {
+    const d = new Date(iso);
+    if (isNaN(d)) return '';
+    return d.toLocaleString('pt-BR', { timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  }
+  async function dbListar() {
+    const box = $('dbLista');
+    if (!box) return;
+    try {
+      const r = await api('/admin/diamante-black/memoria');
+      box.textContent = '';
+      const sel = $('dbCorrigirId');
+      if (sel) {
+        sel.textContent = '';
+        sel.appendChild(el('option', { value: '', text: (r.memorias || []).length ? '— escolhe a memória —' : '— nenhuma memória ainda —' }));
+      }
+      if (!(r.memorias || []).length) {
+        box.appendChild(el('p', { class: 'muted', text: 'Nenhuma memória guardada ainda. Ensina a primeira aí em cima, pai.' }));
+        return;
+      }
+      r.memorias.forEach((m) => {
+        if (sel) sel.appendChild(el('option', { value: m.id, text: m.titulo }));
+        box.appendChild(el('div', { class: 'item db-item' },
+          el('div', { class: 'head' },
+            el('strong', { text: m.titulo }),
+            el('span', { class: 'badge', text: m.nivel + ' · v' + (m.versao || 1) })),
+          el('div', { class: 'url db-texto', text: m.texto }),
+          el('div', { class: 'muted small-text', text: (m.fonte || '') + ' · ' + dbData(m.data) + ((m.etiquetas || []).length ? ' · ' + m.etiquetas.join(', ') : '') })));
+      });
+    } catch (e) {
+      box.textContent = '';
+      box.appendChild(el('p', { class: 'muted', text: 'Não consegui listar a memória: ' + e.message }));
+    }
+  }
+  if ($('dbConversarBtn')) $('dbConversarBtn').onclick = async () => {
+    const btn = $('dbConversarBtn');
+    const mensagem = $('dbMensagem').value.trim();
+    if (!mensagem) return;
+    busy(btn, true, 'Pensando...');
+    try {
+      const r = await api('/admin/diamante-black/conversar', { method: 'POST', body: { mensagem } });
+      const box = $('dbResposta');
+      box.textContent = '';
+      box.appendChild(el('div', { class: 'db-fala', text: r.resposta }));
+      box.appendChild(el('div', { class: 'muted small-text', text: 'cérebro: ' + (r.cerebro || '-') + ' · memórias usadas: ' + ((r.memorias_usadas || []).length) + ' · regras: ' + (r.regras_usadas || 0) }));
+    } catch (e) { toast(e.message); } finally { busy(btn, false); }
+  };
+  if ($('dbEnsinarBtn')) $('dbEnsinarBtn').onclick = async () => {
+    const btn = $('dbEnsinarBtn');
+    busy(btn, true, 'Guardando...');
+    try {
+      const etiquetas = $('dbEtiquetas').value.split(',').map((s) => s.trim()).filter(Boolean);
+      const r = await api('/admin/diamante-black/ensinar', { method: 'POST', body: {
+        titulo: $('dbTitulo').value.trim(),
+        texto: $('dbTexto').value.trim(),
+        etiquetas,
+        nivel: $('dbNivel').value,
+      } });
+      $('dbEnsinarMsg').textContent = r.recado || 'Guardado.';
+      $('dbTitulo').value = ''; $('dbTexto').value = ''; $('dbEtiquetas').value = '';
+      dbListar();
+    } catch (e) { $('dbEnsinarMsg').textContent = e.message; } finally { busy(btn, false); }
+  };
+  if ($('dbCorrigirBtn')) $('dbCorrigirBtn').onclick = async () => {
+    const btn = $('dbCorrigirBtn');
+    busy(btn, true, 'Corrigindo...');
+    try {
+      const r = await api('/admin/diamante-black/corrigir', { method: 'POST', body: {
+        id: $('dbCorrigirId').value || undefined,
+        textoCerto: $('dbTextoCerto').value.trim() || undefined,
+        quando: $('dbQuando').value.trim() || undefined,
+        faca: $('dbFaca').value.trim() || undefined,
+      } });
+      $('dbCorrigirMsg').textContent = r.recado || 'Corrigido.';
+      $('dbTextoCerto').value = ''; $('dbQuando').value = ''; $('dbFaca').value = '';
+      dbListar();
+    } catch (e) { $('dbCorrigirMsg').textContent = e.message; } finally { busy(btn, false); }
+  };
+  if ($('dbListarBtn')) $('dbListarBtn').onclick = () => dbListar();
+  $('tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-tab]');
+    if (b && b.dataset.tab === 'diamante-black') dbListar();
+  });
+
   function carregarTudo() { carregarItens(true).catch((e) => toast(e.message)); carregarStats(); }
 
   // entrada automática se a aba já tinha sessão

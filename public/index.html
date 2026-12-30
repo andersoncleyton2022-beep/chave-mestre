@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b0d12">
   <title>Chave Mestra</title>
-  <link rel="stylesheet" href="style.css?v=21">
+  <link rel="stylesheet" href="style.css?v=22">
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
@@ -44,6 +44,7 @@
     <button data-tab="desejos">Desejos</button>
     <button data-tab="projetos">Projetos</button>
     <button data-tab="logs">Logs 📶</button>
+    <button data-tab="diamante-black">Diamante Black 🖤</button>
   </nav>
 
   <!-- ITENS -->
@@ -186,6 +187,57 @@
     </div>
   </section>
 
+
+  <!-- DIAMANTE BLACK (NOVO 29/12/2026): memoria viva Fase 1 do Onix,
+       ligada na Casa. Conversar, ensinar, corrigir e listar, usando a
+       chave ja digitada no painel. Ver lib/diamante-black-casa.js. -->
+  <section id="tab-diamante-black" class="tab" hidden>
+    <div class="card">
+      <h2>🖤 Diamante Black</h2>
+      <p class="muted">Sua IA própria aprendendo com você. Ensina, corrige e pergunta de outro jeito pra provar que lembrou. Memória nasce <b>só sua</b>.</p>
+      <label>Conversar</label>
+      <textarea id="dbMensagem" rows="3" placeholder="Pergunta pra ele..."></textarea>
+      <button id="dbConversarBtn" class="primary">Conversar</button>
+      <div id="dbResposta" class="db-resposta" aria-live="polite"></div>
+    </div>
+    <div class="card">
+      <h2>Ensinar</h2>
+      <label>Título</label>
+      <input id="dbTitulo" placeholder="ex.: Quem é o pai">
+      <label>Ensinamento</label>
+      <textarea id="dbTexto" rows="4" placeholder="Guarda isso: ..."></textarea>
+      <div class="grid2">
+        <div><label>Etiquetas (separadas por vírgula)</label><input id="dbEtiquetas" placeholder="pai, regra, casa" autocapitalize="off"></div>
+        <div><label>Nível</label>
+          <select id="dbNivel">
+            <option value="so_pai">Só eu (pai)</option>
+            <option value="familia">Família</option>
+            <option value="publico">Público</option>
+          </select></div>
+      </div>
+      <button id="dbEnsinarBtn" class="primary">Ensinar</button>
+      <p id="dbEnsinarMsg" class="msg"></p>
+    </div>
+    <div class="card">
+      <h2>Corrigir</h2>
+      <label>Memória (escolhe na lista)</label>
+      <select id="dbCorrigirId"><option value="">— carrega a lista primeiro —</option></select>
+      <label>Texto certo</label>
+      <textarea id="dbTextoCerto" rows="3" placeholder="O certo é..."></textarea>
+      <div class="grid2">
+        <div><label>Quando acontecer</label><input id="dbQuando" placeholder="ex.: aparecer cadastro novo"></div>
+        <div><label>Faça</label><input id="dbFaca" placeholder="ex.: conferir se é grátis antes"></div>
+      </div>
+      <button id="dbCorrigirBtn" class="primary">Corrigir</button>
+      <p id="dbCorrigirMsg" class="msg"></p>
+    </div>
+    <div class="card">
+      <h2>Memória guardada</h2>
+      <button id="dbListarBtn" class="ghost small">Atualizar lista</button>
+      <div id="dbLista"></div>
+    </div>
+  </section>
+
   <!-- BACKUP -->
   <section id="tab-backup" class="tab" hidden>
     <div class="card">
@@ -252,7 +304,7 @@
 </dialog>
 
 <div id="toast" class="toast" hidden></div>
-<script src="app.js?v=22"></script>
+<script src="app.js?v=23"></script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
