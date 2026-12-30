@@ -201,6 +201,28 @@
       <div id="dbResposta" class="db-resposta" aria-live="polite"></div>
     </div>
     <div class="card">
+      <h2>Alimentar 🖤</h2>
+      <p class="muted">Manda PDF, TXT ou cola um textão de uma vez. Ele desdobra, guarda os pedaços no MongoDB com a fonte e busca na conversa.</p>
+      <label>Título</label>
+      <input id="dbAlimTitulo" placeholder="ex.: Tudo sobre o oficial e os projetos">
+      <label>Arquivo PDF ou TXT</label>
+      <input id="dbAlimArquivo" type="file" accept=".pdf,.txt,.md,.json,.csv,application/pdf,text/plain">
+      <label>…ou cola o textão aqui</label>
+      <textarea id="dbAlimTexto" rows="6" placeholder="Cola o conteúdo grande aqui..."></textarea>
+      <div class="grid2">
+        <div><label>Etiquetas (separadas por vírgula)</label><input id="dbAlimEtiquetas" placeholder="oficial, projetos, familia" autocapitalize="off"></div>
+        <div><label>Nível</label>
+          <select id="dbAlimNivel">
+            <option value="so_pai">Só eu (pai)</option>
+            <option value="familia">Família</option>
+            <option value="publico">Público</option>
+          </select></div>
+      </div>
+      <button id="dbAlimentarBtn" class="primary">Alimentar</button>
+      <p id="dbAlimentarMsg" class="msg"></p>
+      <div id="dbDocumentos"></div>
+    </div>
+    <div class="card">
       <h2>Ensinar</h2>
       <label>Título</label>
       <input id="dbTitulo" placeholder="ex.: Quem é o pai">
@@ -304,7 +326,7 @@
 </dialog>
 
 <div id="toast" class="toast" hidden></div>
-<script src="app.js?v=39"></script>
+<script src="app.js?v=40"></script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {

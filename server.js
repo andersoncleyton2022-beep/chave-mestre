@@ -79,7 +79,7 @@ app.use('/v1', diag.middleware, cors, rateLimit(), requireApi, express.json({ li
 // protegida no jeito da Casa: rateLimit + requireMaster (x-master-key)
 // + JSON com limite pequeno. Liga/desliga por DIAMANTE_BLACK_LIGADO
 // (padrao ligado; =nao desliga so esta porta). Ver lib/diamante-black-casa.js.
-app.use('/admin/diamante-black', rateLimit(), requireMaster, express.json({ limit: '64kb' }), require('./lib/diamante-black-casa').criarRouter());
+app.use('/admin/diamante-black', rateLimit(), requireMaster, express.json({ limit: '8mb' }), require('./lib/diamante-black-casa').criarRouter()); // Fase 3: PDF/TXT base64
 app.use('/admin', rateLimit(), requireMaster, express.json({ limit: cfg.ADMIN_BODY_LIMIT }), require('./routes/admin'));
 
 // NOVO (20/12/2026): página de documentação (melhoria 7) — casa/porta/

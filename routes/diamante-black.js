@@ -17,6 +17,7 @@
 //   ligado            -> liga/desliga do modo Diamante Black (padrao: true)
 
 const { montarPrompt } = require('../lib/diamante-black-alma');
+const { extrairTexto } = require('../lib/diamante-black-alimentar');
 
 function responder(res, status, corpo) {
   if (typeof res.status === 'function' && typeof res.json === 'function') {
@@ -65,13 +66,34 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
       // Busca antes de responder: regras primeiro, depois memorias.
       const regras = await memoria.buscarRegras(mensagem, { nivel: acesso.nivel });
       const memorias = await memoria.buscar(mensagem, { nivel: acesso.nivel });
-      const prompt = montarPrompt({ personalidadeAtual, memorias, regras });
+      // NOVO Fase 3: RAG no conteudo grande e nos dialogos anteriores.
+      const pedacos = memoria.buscarPedacos ? await memoria.buscarPedacos(mensagem, { nivel: acesso.nivel }) : [];
+      const conversas = memoria.buscarConversas ? await memoria.buscarConversas(mensagem, { nivel: acesso.nivel }) : [];
+      // NOVO Fase 3: aprendizado pela conversa, so quando o pai manda
+      // explicito (guarda isso/aprende/lembra que/corrige/o certo e).
+      // Nada de adivinhar fato no meio do papo.
+      let aprendizado = null;
+      if (acesso.nivel === 'so_pai') {
+        const textoMsg = String(mensagem).trim();
+        const ensina = textoMsg.match(/^(?:guarda isso|aprende(?: isso)?|lembra que|anota(?: ai)?)\s*[:,-]?\s+(.+)$/is);
+        const corrige = textoMsg.match(/^(?:corrige|correcao|o certo e)\s*[:,-]?\s+(.+)$/is);
+        try {
+          if (ensina && ensina[1].trim().length >= 8) {
+            const nova = await memoria.ensinar({ titulo: ensina[1].trim().slice(0, 80), texto: ensina[1].trim(), fonte: 'oficial, conversa', quemEnsinou: acesso.quem, nivel: 'so_pai' });
+            aprendizado = { tipo: 'ensinamento', id: nova._id };
+          } else if (corrige && corrige[1].trim().length >= 8) {
+            const r = await memoria.corrigir({ textoCerto: corrige[1].trim(), quando: 'o pai corrigir na conversa', faca: corrige[1].trim(), quemCorrigiu: acesso.quem, nivel: 'so_pai' });
+            aprendizado = { tipo: 'correcao', regra: r.regra ? r.regra._id : null };
+          }
+        } catch (erro) { aprendizado = { tipo: 'falhou', erro: erro.message }; }
+      }
+      const prompt = montarPrompt({ personalidadeAtual, memorias, regras, pedacos, conversas });
       let resposta;
       let cerebro = 'nenhum';
       let cerebroFalhou = null;
       if (typeof chamarCerebro === 'function') {
         try {
-          const r = await chamarCerebro({ prompt, mensagem: String(mensagem), memorias, regras, nivel: acesso.nivel });
+          const r = await chamarCerebro({ prompt, mensagem: String(mensagem), memorias, regras, pedacos, conversas, nivel: acesso.nivel });
           if (r && typeof r === 'object') {
             resposta = r.texto || r.text || '';
             cerebro = 'rodizio da Casa' + (r.provider ? ' (' + r.provider + (r.model ? '/' + r.model : '') + ')' : '');
@@ -85,9 +107,9 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
           resposta = null;
         }
       }
-      if (resposta == null && memorias.length > 0) {
+      if (resposta == null && (memorias.length > 0 || pedacos.length > 0)) {
         // Fallback honesto, ultimo recurso: responde so com o que achou.
-        resposta = memorias.map((m) => m.texto).join('\n');
+        resposta = memorias.map((m) => m.texto).concat(pedacos.map((x) => x.texto)).join('\n');
         cerebro = cerebroFalhou ? 'fallback honesto: cerebro falhou (' + cerebroFalhou.message + '), so memoria guardada' : 'fallback: so memoria guardada, sem cerebro ligado';
       } else if (resposta == null) {
         resposta = 'Isso eu ainda nao sei, pai. Nao achei na minha memoria e nao vou inventar. Quer me ensinar?';
@@ -110,6 +132,9 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
         resposta: String(resposta),
         cerebro,
         memorias_usadas: memorias.map((m) => ({ id: m._id, titulo: m.titulo, fonte: m.fonte, data: m.data })),
+        pedacos_usados: pedacos.map((x) => ({ id: x._id, titulo: x.titulo, ordem: x.ordem, fonte: x.fonte, data: x.data })),
+        conversas_usadas: conversas.length,
+        aprendizado,
         regras_usadas: regras.length,
       });
     } catch (erro) {
@@ -190,7 +215,46 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
     }
   }
 
-  return { conversar, ensinar, corrigir, listarMemoria };
+  // NOVO Fase 3: alimentar PDF/TXT/textao de uma vez.
+  async function alimentar(req, res) {
+    const acesso = await autorizar(req, res);
+    if (!acesso) return;
+    if (acesso.nivel !== 'so_pai') return responder(res, 403, { ok: false, erro: 'Alimentar o Diamante Black e so o pai.' });
+    try {
+      const corpo = req.body || {};
+      const extraido = extrairTexto({ nome: corpo.nome, tipo: corpo.tipo, texto: corpo.texto, base64: corpo.base64 });
+      const etiquetas = Array.isArray(corpo.etiquetas) ? corpo.etiquetas
+        : String(corpo.etiquetas || '').split(',').map((x) => x.trim()).filter(Boolean);
+      const resultado = await memoria.alimentar({
+        titulo: corpo.titulo || corpo.nome || 'Conteudo do pai',
+        texto: extraido.texto,
+        fonte: corpo.fonte || ('oficial, ' + (corpo.nome || extraido.formato)),
+        formato: extraido.formato,
+        nivel: corpo.nivel || 'so_pai',
+        etiquetas,
+        quemEnsinou: acesso.quem,
+      });
+      return responder(res, 201, {
+        ok: true,
+        documento: { id: resultado.documento._id, titulo: resultado.documento.titulo, fonte: resultado.documento.fonte, formato: resultado.documento.formato, caracteres: resultado.documento.caracteres, pedacos: resultado.pedacos, nivel: resultado.documento.nivel, data: resultado.documento.data },
+        recado: 'Guardei ' + resultado.pedacos + ' pedacos de "' + resultado.documento.titulo + '" no MongoDB. Agora pergunta de outro jeito que eu busco.',
+      });
+    } catch (erro) { return responder(res, 400, { ok: false, erro: erro.message }); }
+  }
+
+  async function listarDocumentos(req, res) {
+    const acesso = await autorizar(req, res);
+    if (!acesso) return;
+    try {
+      const lista = memoria.listarDocumentos ? await memoria.listarDocumentos({ nivel: acesso.nivel }) : [];
+      return responder(res, 200, { ok: true, total: lista.length, documentos: lista.map((d) => ({
+        id: d._id, titulo: d.titulo, fonte: d.fonte, formato: d.formato, nivel: d.nivel,
+        caracteres: d.caracteres, pedacos: d.total_pedacos, data: d.data, etiquetas: d.etiquetas,
+      })) });
+    } catch (erro) { return responder(res, 500, { ok: false, erro: 'Falhei aqui dentro: ' + erro.message }); }
+  }
+
+  return { conversar, ensinar, corrigir, listarMemoria, alimentar, listarDocumentos };
 }
 
 // Liga os handlers num router do Express da Casa, so acrescentando:
@@ -202,6 +266,8 @@ function montarRotas(app, opcoes) {
   app.post('/diamante-black/ensinar', handlers.ensinar);
   app.post('/diamante-black/corrigir', handlers.corrigir);
   app.get('/diamante-black/memoria', handlers.listarMemoria);
+  app.post('/diamante-black/alimentar', handlers.alimentar);
+  app.get('/diamante-black/documentos', handlers.listarDocumentos);
   return handlers;
 }
 

@@ -1244,7 +1244,7 @@
       const box = $('dbResposta');
       box.textContent = '';
       box.appendChild(el('div', { class: 'db-fala', text: r.resposta }));
-      box.appendChild(el('div', { class: 'muted small-text', text: 'cérebro: ' + (r.cerebro || '-') + ' · memórias usadas: ' + ((r.memorias_usadas || []).length) + ' · regras: ' + (r.regras_usadas || 0) }));
+      box.appendChild(el('div', { class: 'muted small-text', text: 'cérebro: ' + (r.cerebro || '-') + ' · memórias usadas: ' + ((r.memorias_usadas || []).length) + ' · pedaços: ' + ((r.pedacos_usados || []).length) + ' · regras: ' + (r.regras_usadas || 0) + (r.aprendizado ? ' · aprendeu na conversa (' + r.aprendizado.tipo + ')' : '') }));
     } catch (e) {
       if (!$('dbMensagem').value) $('dbMensagem').value = mensagem; // se falhar, devolve o texto
       toast(e.message);
@@ -1281,10 +1281,52 @@
       dbListar();
     } catch (e) { $('dbCorrigirMsg').textContent = e.message; } finally { busy(btn, false); }
   };
+
+  // NOVO Fase 3: Alimentar PDF/TXT/textao + lista de documentos.
+  async function dbDocumentos() {
+    const box = $('dbDocumentos'); if (!box) return;
+    try {
+      const r = await api('/admin/diamante-black/documentos');
+      box.textContent = '';
+      if (!(r.documentos || []).length) { box.appendChild(el('p', { class: 'muted small-text', text: 'Nenhum documento guardado ainda.' })); return; }
+      r.documentos.forEach((d) => box.appendChild(el('div', { class: 'item db-item' },
+        el('div', { class: 'head' }, el('strong', { text: d.titulo }), el('span', { class: 'badge', text: d.nivel + ' · ' + d.pedacos + ' pedaços' })),
+        el('div', { class: 'muted small-text', text: (d.fonte || '') + ' · ' + d.caracteres + ' caracteres · ' + dbData(d.data) }))));
+    } catch (e) { box.textContent = ''; box.appendChild(el('p', { class: 'muted small-text', text: 'Não consegui listar documentos: ' + e.message })); }
+  }
+  function arquivoBase64(file) {
+    return new Promise((resolve, reject) => {
+      const leitor = new FileReader();
+      leitor.onload = () => resolve(String(leitor.result).split(',')[1] || '');
+      leitor.onerror = () => reject(new Error('Não consegui ler o arquivo no celular.'));
+      leitor.readAsDataURL(file);
+    });
+  }
+  if ($('dbAlimentarBtn')) $('dbAlimentarBtn').onclick = async () => {
+    const btn = $('dbAlimentarBtn'); busy(btn, true, 'Guardando...');
+    try {
+      const arquivo = $('dbAlimArquivo').files && $('dbAlimArquivo').files[0];
+      const corpo = {
+        titulo: $('dbAlimTitulo').value.trim() || (arquivo ? arquivo.name : ''),
+        texto: $('dbAlimTexto').value.trim(),
+        etiquetas: $('dbAlimEtiquetas').value.split(',').map((x) => x.trim()).filter(Boolean),
+        nivel: $('dbAlimNivel').value,
+      };
+      if (arquivo && !corpo.texto) {
+        if (arquivo.size > 5 * 1024 * 1024) throw new Error('Arquivo maior que 5 MB. Divide em partes.');
+        corpo.nome = arquivo.name; corpo.tipo = arquivo.type; corpo.base64 = await arquivoBase64(arquivo);
+      }
+      if (!corpo.texto && !corpo.base64) throw new Error('Escolhe um PDF/TXT ou cola o textão primeiro.');
+      const r = await api('/admin/diamante-black/alimentar', { method: 'POST', body: corpo });
+      $('dbAlimentarMsg').textContent = r.recado || 'Guardado.';
+      $('dbAlimTexto').value = ''; $('dbAlimArquivo').value = '';
+      dbDocumentos();
+    } catch (e) { $('dbAlimentarMsg').textContent = e.message; } finally { busy(btn, false); }
+  };
   if ($('dbListarBtn')) $('dbListarBtn').onclick = () => dbListar();
   $('tabs').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-tab]');
-    if (b && b.dataset.tab === 'diamante-black') dbListar();
+    if (b && b.dataset.tab === 'diamante-black') { dbListar(); dbDocumentos(); }
   });
 
   function carregarTudo() { carregarItens(true).catch((e) => toast(e.message)); carregarStats(); }
