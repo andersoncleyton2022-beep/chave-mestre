@@ -34,7 +34,7 @@ function responder(res, status, corpo) {
   return undefined;
 }
 
-function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAtual = '', ligado = true } = {}) {
+function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAtual = '', ligado = true, buscarOnix = null } = {}) { // NOVO 30/12: busca conjunta Onix
   if (!memoria) throw new Error('criarHandlers precisa da memoria do Diamante Black.');
 
   async function autorizar(req, res) {
@@ -72,7 +72,23 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
       const regras = await memoria.buscarRegras(mensagem, { nivel: acesso.nivel });
       const memorias = await memoria.buscar(mensagem, { nivel: acesso.nivel });
       // NOVO Fase 3: RAG no conteudo grande e nos dialogos anteriores.
-      const pedacos = memoria.buscarPedacos ? await memoria.buscarPedacos(mensagem, { nivel: acesso.nivel }) : [];
+      const pedacosCasa = memoria.buscarPedacos ? await memoria.buscarPedacos(mensagem, { nivel: acesso.nivel }) : [];
+      // NOVO (30/12/2026): busca conjunta — pergunta tambem a casa
+      // do Onix e junta com origem marcada. Falha la nao derruba
+      // a resposta daqui; vai dita em busca_conjunta, sem fingir.
+      let buscaConjunta = { estado: 'desligada', pedacos_onix: 0 };
+      let pedacosOnix = [];
+      if (typeof buscarOnix === 'function') {
+        try {
+          const rOnix = await buscarOnix(mensagem, { nivel: acesso.nivel });
+          pedacosOnix = (rOnix && rOnix.pedacos) || [];
+          if (rOnix && Array.isArray(rOnix.regras)) regras.push(...rOnix.regras);
+          buscaConjunta = { estado: (rOnix && rOnix.estado) || 'falhou', pedacos_onix: pedacosOnix.length, erro: (rOnix && rOnix.erro) || null };
+        } catch (erro) { buscaConjunta = { estado: 'falhou', pedacos_onix: 0, erro: erro.message }; }
+      }
+      const vistos = new Set();
+      const pedacos = pedacosCasa.map((x) => ({ ...x, casa_origem: x.casa_origem || 'turquesa' })).concat(pedacosOnix)
+        .filter((x) => { const chave = String(x.texto || '').trim().toLowerCase(); if (!chave || vistos.has(chave)) return false; vistos.add(chave); return true; });
       const conversas = memoria.buscarConversas ? await memoria.buscarConversas(mensagem, { nivel: acesso.nivel }) : [];
       // NOVO Fase 3: aprendizado pela conversa, so quando o pai manda
       // explicito (guarda isso/aprende/lembra que/corrige/o certo e).
@@ -137,7 +153,8 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
         resposta: String(resposta),
         cerebro,
         memorias_usadas: memorias.map((m) => ({ id: m._id, titulo: m.titulo, fonte: m.fonte, data: m.data })),
-        pedacos_usados: pedacos.map((x) => ({ id: x._id, titulo: x.titulo, ordem: x.ordem, fonte: x.fonte, data: x.data })),
+        pedacos_usados: pedacos.map((x) => ({ id: x._id, titulo: x.titulo, ordem: x.ordem, fonte: x.fonte, data: x.data, casa_origem: x.casa_origem || 'turquesa' })),
+        busca_conjunta: buscaConjunta,
         conversas_usadas: conversas.length,
         aprendizado,
         regras_usadas: regras.length,
