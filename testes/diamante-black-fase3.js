@@ -33,6 +33,12 @@ async function main(){
   assert.strictEqual(res.corpo.aprendizado.tipo,'ensinamento'); console.log('OK 7 aprende na conversa');
   res=fakeRes(); await handlers.listarDocumentos(pai({}),res);
   assert.strictEqual(res.corpo.total,2); console.log('OK 8 lista documentos');
-  console.log('FASE3 8/8');
+  // NOVO (30/12/2026): RAG sem virar relatorio/tabela corporativa.
+  const {montarPrompt,FORMA_DA_RESPOSTA}=require('../lib/diamante-black-alma');
+  const prompt=montarPrompt({personalidadeAtual:'(pers)',pedacos:[{titulo:'Oficial',ordem:1,texto:'carpinteiro em Muritiba',fonte:'textao',data:'30/12',nivel:'so_pai'}]});
+  assert.ok(prompt.includes('sem tabela')); assert.ok(prompt.trimEnd().endsWith(FORMA_DA_RESPOSTA.trimEnd().split('\n').pop()));
+  assert.ok(prompt.indexOf('FORMA DA RESPOSTA')>prompt.indexOf('CONTEUDO GUARDADO'));
+  console.log('OK 9 forma descolada no fim do prompt, sem relatorio');
+  console.log('FASE3 9/9');
 }
 main().catch(e=>{console.error(e);process.exit(1);});
