@@ -34,7 +34,7 @@ function responder(res, status, corpo) {
   return undefined;
 }
 
-function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAtual = '', ligado = true, buscarOnix = null } = {}) { // NOVO 30/12: busca conjunta Onix
+function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAtual = '', ligado = true, buscarOnix = null, listarDocumentosOnix = null } = {}) { // NOVO 30/12: busca conjunta + inventario Onix
   if (!memoria) throw new Error('criarHandlers precisa da memoria do Diamante Black.');
 
   async function autorizar(req, res) {
@@ -86,8 +86,19 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
           buscaConjunta = { estado: (rOnix && rOnix.estado) || 'falhou', pedacos_onix: pedacosOnix.length, erro: (rOnix && rOnix.erro) || null };
         } catch (erro) { buscaConjunta = { estado: 'falhou', pedacos_onix: 0, erro: erro.message }; }
       }
+      // NOVO (30/12/2026, passo 3 do Onix): trechos que o chat da
+      // casa do Onix manda junto (contexto_onix) entram como pedaco
+      // com origem onix, teto 6 trechos de 2000 caracteres. A Casa
+      // continua buscando sozinha tambem; duplicado sai no filtro.
+      const contextoBruto = (req.body && (req.body.contexto_onix || req.body.contexto)) || [];
+      const pedacosContexto = (Array.isArray(contextoBruto) ? contextoBruto : []).slice(0, 6).map((c, i) => ({
+        _id: 'onix-contexto:' + i, titulo: (c && c.titulo) || 'Conteudo do Onix',
+        texto: String((c && (c.trecho || c.texto)) || '').slice(0, 2000),
+        ordem: c && c.ordem != null ? c.ordem : i, fonte: 'casa do Onix (contexto do chat)',
+        nivel: (c && c.nivel) || acesso.nivel, data: (c && c.data) || null, casa_origem: 'onix',
+      })).filter((p) => p.texto.trim());
       const vistos = new Set();
-      const pedacos = pedacosCasa.map((x) => ({ ...x, casa_origem: x.casa_origem || 'turquesa' })).concat(pedacosOnix)
+      const pedacos = pedacosCasa.map((x) => ({ ...x, casa_origem: x.casa_origem || 'turquesa' })).concat(pedacosOnix, pedacosContexto)
         .filter((x) => { const chave = String(x.texto || '').trim().toLowerCase(); if (!chave || vistos.has(chave)) return false; vistos.add(chave); return true; });
       const conversas = memoria.buscarConversas ? await memoria.buscarConversas(mensagem, { nivel: acesso.nivel }) : [];
       // NOVO Fase 3: aprendizado pela conversa, so quando o pai manda
@@ -108,7 +119,38 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
           }
         } catch (erro) { aprendizado = { tipo: 'falhou', erro: erro.message }; }
       }
-      const prompt = montarPrompt({ personalidadeAtual, memorias, regras, pedacos, conversas });
+      // NOVO (30/12/2026): contagem de livros/documentos. Antes ele
+      // nao sabia contar: busca por palavra nao acha inventario.
+      // Pergunta de contagem busca as fichas dos dois armarios e
+      // injeta o numero real no prompt, sem inventar.
+      let inventario = null;
+      const perguntaNorm = String(mensagem).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      if (/(quantos|quantas|quais).*(livro|documento|conteudo|arquivo)|(livro|documento).*(voce tem|guardado|armario)/.test(perguntaNorm)) {
+        const ehLivro = (d) => /pdf|epub/i.test(String(d.formato || '')) || (d.etiquetas || []).some((e) => /livro/i.test(String(e)));
+        let docsCasa = [];
+        try { docsCasa = memoria.listarDocumentos ? await memoria.listarDocumentos({ nivel: acesso.nivel, limite: 200 }) : []; } catch (e) { docsCasa = []; }
+        let docsOnix = []; let estadoOnixDocs = 'desligada';
+        if (typeof listarDocumentosOnix === 'function') {
+          try { const r = await listarDocumentosOnix({ nivel: acesso.nivel }); docsOnix = (r && r.documentos) || []; estadoOnixDocs = (r && r.estado) || 'falhou'; }
+          catch (e) { estadoOnixDocs = 'falhou'; }
+        }
+        const fichas = docsCasa.map((d) => ({ titulo: d.titulo, formato: d.formato || '', casa_origem: 'turquesa', livro: ehLivro(d) }))
+          .concat(docsOnix.map((d) => ({ titulo: d.titulo, formato: d.formato || '', casa_origem: 'onix', livro: ehLivro(d) })));
+        inventario = { documentos_total: fichas.length, livros_total: fichas.filter((f) => f.livro).length,
+          casa_turquesa: docsCasa.length, casa_onix: docsOnix.length, estado_onix: estadoOnixDocs, fichas };
+        memorias.push({ _id: 'inventario', titulo: 'Inventario dos armarios', fonte: 'contagem real dos documentos',
+          data: new Date().toISOString().slice(0, 10), nivel: acesso.nivel,
+          texto: 'Contagem real agora: ' + inventario.livros_total + ' livro(s) e ' + inventario.documentos_total +
+            ' documento(s) no total (' + inventario.casa_turquesa + ' no armario da Turquesa, ' + inventario.casa_onix +
+            ' no armario do Onix' + (estadoOnixDocs !== 'ok' ? ', inventario do Onix ' + estadoOnixDocs + ' — avisa se faltar' : '') +
+            '). Titulos: ' + (fichas.map((f) => f.titulo + ' (' + (f.casa_origem === 'onix' ? 'Onix' : 'Turquesa') + ')').join('; ') || 'nenhum') + '.' });
+      }
+      // NOVO (30/12/2026): historico curto do chat cliente, teto 10.
+      const historicoBruto = (req.body && req.body.historico) || [];
+      const historico = (Array.isArray(historicoBruto) ? historicoBruto : []).slice(-10)
+        .map((h) => ({ pergunta: String((h && (h.pergunta || h.usuario)) || '').slice(0, 1000), resposta: String((h && (h.resposta || h.diamante)) || '').slice(0, 1000) }))
+        .filter((h) => h.pergunta || h.resposta);
+      const prompt = montarPrompt({ personalidadeAtual, memorias, regras, pedacos, conversas: historico.concat(conversas) });
       let resposta;
       let cerebro = 'nenhum';
       let cerebroFalhou = null;
@@ -155,6 +197,7 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
         memorias_usadas: memorias.map((m) => ({ id: m._id, titulo: m.titulo, fonte: m.fonte, data: m.data })),
         pedacos_usados: pedacos.map((x) => ({ id: x._id, titulo: x.titulo, ordem: x.ordem, fonte: x.fonte, data: x.data, casa_origem: x.casa_origem || 'turquesa' })),
         busca_conjunta: buscaConjunta,
+        inventario,
         conversas_usadas: conversas.length,
         aprendizado,
         regras_usadas: regras.length,

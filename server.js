@@ -80,6 +80,9 @@ app.use('/v1', diag.middleware, cors, rateLimit(), requireApi, express.json({ li
 // + JSON com limite pequeno. Liga/desliga por DIAMANTE_BLACK_LIGADO
 // (padrao ligado; =nao desliga so esta porta). Ver lib/diamante-black-casa.js.
 app.use('/admin/diamante-black', rateLimit(), requireMaster, express.json({ limit: '8mb' }), require('./lib/diamante-black-casa').criarRouter()); // Fase 3: PDF/TXT base64
+// NOVO (30/12/2026, passo 3 do Onix): porta cliente do Diamante
+// Black com chave-filha propria (DIAMANTE_BLACK_KEY), so conversar.
+app.use('/cliente/diamante-black', rateLimit(), express.json({ limit: '256kb' }), require('./lib/diamante-black-casa').criarRouterCliente());
 app.use('/admin', rateLimit(), requireMaster, express.json({ limit: cfg.ADMIN_BODY_LIMIT }), require('./routes/admin'));
 
 // NOVO (20/12/2026): página de documentação (melhoria 7) — casa/porta/
