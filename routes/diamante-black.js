@@ -17,7 +17,12 @@
 //   ligado            -> liga/desliga do modo Diamante Black (padrao: true)
 
 const { montarPrompt } = require('../lib/diamante-black-alma');
-const { extrairTexto } = require('../lib/diamante-black-alimentar');
+const { extrairTexto, extrairTextoDeBuffer, TETOS_ALIMENTAR } = require('../lib/diamante-black-alimentar');
+// NOVO (30/12/2026): envio em fatias para disco temporario.
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
 
 function responder(res, status, corpo) {
   if (typeof res.status === 'function' && typeof res.json === 'function') {
@@ -235,11 +240,95 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
         quemEnsinou: acesso.quem,
       });
       return responder(res, 201, {
-        ok: true,
+        ok: true, truncado: false,
         documento: { id: resultado.documento._id, titulo: resultado.documento.titulo, fonte: resultado.documento.fonte, formato: resultado.documento.formato, caracteres: resultado.documento.caracteres, pedacos: resultado.pedacos, nivel: resultado.documento.nivel, data: resultado.documento.data },
         recado: 'Guardei ' + resultado.pedacos + ' pedacos de "' + resultado.documento.titulo + '" no MongoDB. Agora pergunta de outro jeito que eu busco.',
       });
     } catch (erro) { return responder(res, 400, { ok: false, erro: erro.message }); }
+  }
+
+  // NOVO (30/12/2026, ordem do dono): alimentar SEM teto de
+  // caracteres, em fatias. O Poco manda pedacos pequenos, a Casa
+  // junta no disco temporario (nao na memoria), desdobra e grava
+  // em lotes no MongoDB. Nada e cortado; fatia fora de ordem ou
+  // grande demais falha honesto sem apagar o que ja chegou.
+  const envios = new Map();
+  function limparEnviosVelhos() {
+    const agora = Date.now();
+    for (const [id, envio] of envios) {
+      if (agora - envio.criadoEm > 60 * 60 * 1000) {
+        envios.delete(id);
+        fs.promises.unlink(envio.caminho).catch(() => {});
+      }
+    }
+  }
+  async function alimentarIniciar(req, res) {
+    const acesso = await autorizar(req, res);
+    if (!acesso) return;
+    if (acesso.nivel !== 'so_pai') return responder(res, 403, { ok: false, erro: 'Alimentar o Diamante Black e so o pai.' });
+    limparEnviosVelhos();
+    const corpo = req.body || {};
+    const id = crypto.randomUUID ? crypto.randomUUID() : crypto.randomBytes(16).toString('hex');
+    const caminho = path.join(os.tmpdir(), 'diamante-black-envio-' + id + '.bin');
+    await fs.promises.writeFile(caminho, Buffer.alloc(0));
+    envios.set(id, {
+      caminho, proximaParte: 0, bytes: 0, criadoEm: Date.now(),
+      titulo: corpo.titulo, nome: corpo.nome, tipo: corpo.tipo,
+      etiquetas: corpo.etiquetas, nivel: corpo.nivel || 'so_pai',
+      ehTextao: corpo.ehTextao === true, quem: acesso.quem,
+    });
+    return responder(res, 201, { ok: true, upload_id: id, parte_bytes: TETOS_ALIMENTAR.parteBytes, sem_teto_caracteres: true });
+  }
+  async function alimentarParte(req, res) {
+    const acesso = await autorizar(req, res);
+    if (!acesso) return;
+    if (acesso.nivel !== 'so_pai') return responder(res, 403, { ok: false, erro: 'Alimentar o Diamante Black e so o pai.' });
+    try {
+      const corpo = req.body || {};
+      const envio = envios.get(corpo.upload_id);
+      if (!envio) return responder(res, 404, { ok: false, erro: 'Envio nao achado (expirou?). Comeca de novo, nada foi guardado.' });
+      if (Number(corpo.ordem) !== envio.proximaParte) {
+        return responder(res, 409, { ok: false, erro: 'Fatia fora de ordem: esperava ' + envio.proximaParte + ', veio ' + corpo.ordem + '. Nada cortado, manda a certa.' });
+      }
+      const dados = Buffer.from(String(corpo.base64 || ''), 'base64');
+      if (!dados.length) return responder(res, 400, { ok: false, erro: 'Fatia vazia.' });
+      if (dados.length > 1024 * 1024) return responder(res, 413, { ok: false, erro: 'Fatia grande demais pra memoria do Render. Manda em fatias menores.' });
+      await fs.promises.appendFile(envio.caminho, dados);
+      envio.proximaParte += 1; envio.bytes += dados.length;
+      return responder(res, 200, { ok: true, parte: envio.proximaParte, bytes: envio.bytes });
+    } catch (erro) { return responder(res, 400, { ok: false, erro: erro.message }); }
+  }
+  async function alimentarFinalizar(req, res) {
+    const acesso = await autorizar(req, res);
+    if (!acesso) return;
+    if (acesso.nivel !== 'so_pai') return responder(res, 403, { ok: false, erro: 'Alimentar o Diamante Black e so o pai.' });
+    const corpo = req.body || {};
+    const envio = envios.get(corpo.upload_id);
+    if (!envio) return responder(res, 404, { ok: false, erro: 'Envio nao achado (expirou?). Comeca de novo, nada foi guardado.' });
+    envios.delete(corpo.upload_id);
+    try {
+      const buffer = await fs.promises.readFile(envio.caminho);
+      const extraido = envio.ehTextao
+        ? extrairTexto({ texto: buffer.toString('utf8') })
+        : extrairTextoDeBuffer(buffer, { nome: envio.nome, tipo: envio.tipo });
+      const etiquetas = Array.isArray(envio.etiquetas) ? envio.etiquetas
+        : String(envio.etiquetas || '').split(',').map((x) => x.trim()).filter(Boolean);
+      const resultado = await memoria.alimentar({
+        titulo: envio.titulo || envio.nome || 'Conteudo do pai',
+        texto: extraido.texto,
+        fonte: 'oficial, ' + (envio.nome || extraido.formato),
+        formato: extraido.formato,
+        nivel: envio.nivel,
+        etiquetas,
+        quemEnsinou: envio.quem,
+      });
+      return responder(res, 201, {
+        ok: true, truncado: false,
+        documento: { id: resultado.documento._id, titulo: resultado.documento.titulo, fonte: resultado.documento.fonte, formato: resultado.documento.formato, caracteres: resultado.documento.caracteres, pedacos: resultado.pedacos, nivel: resultado.documento.nivel, data: resultado.documento.data },
+        recado: 'Guardei ' + resultado.pedacos + ' pedacos de "' + resultado.documento.titulo + '" no MongoDB, inteiro, sem corte. Agora pergunta de outro jeito que eu busco.',
+      });
+    } catch (erro) { return responder(res, 400, { ok: false, erro: erro.message }); }
+    finally { fs.promises.unlink(envio.caminho).catch(() => {}); }
   }
 
   async function listarDocumentos(req, res) {
@@ -254,7 +343,7 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
     } catch (erro) { return responder(res, 500, { ok: false, erro: 'Falhei aqui dentro: ' + erro.message }); }
   }
 
-  return { conversar, ensinar, corrigir, listarMemoria, alimentar, listarDocumentos };
+  return { conversar, ensinar, corrigir, listarMemoria, alimentar, alimentarIniciar, alimentarParte, alimentarFinalizar, listarDocumentos };
 }
 
 // Liga os handlers num router do Express da Casa, so acrescentando:
@@ -267,6 +356,9 @@ function montarRotas(app, opcoes) {
   app.post('/diamante-black/corrigir', handlers.corrigir);
   app.get('/diamante-black/memoria', handlers.listarMemoria);
   app.post('/diamante-black/alimentar', handlers.alimentar);
+  app.post('/diamante-black/alimentar/iniciar', handlers.alimentarIniciar);
+  app.post('/diamante-black/alimentar/parte', handlers.alimentarParte);
+  app.post('/diamante-black/alimentar/finalizar', handlers.alimentarFinalizar);
   app.get('/diamante-black/documentos', handlers.listarDocumentos);
   return handlers;
 }

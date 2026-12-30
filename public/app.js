@@ -1302,22 +1302,49 @@
       leitor.readAsDataURL(file);
     });
   }
+  // NOVO (30/12/2026, ordem do dono): alimentar SEM teto de
+  // caracteres. O Poco manda em fatias de 384 KB, a Casa junta no
+  // disco e grava em lotes no MongoDB. Livro inteiro, sem corte.
+  function bytesBase64(bytes) {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 32768) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+    }
+    return btoa(bin);
+  }
+  async function dbAlimentarEmFatias(bytes, meta, msg) {
+    const inicio = await api('/admin/diamante-black/alimentar/iniciar', { method: 'POST', body: meta });
+    const fatia = inicio.parte_bytes || 384 * 1024;
+    const total = Math.max(1, Math.ceil(bytes.length / fatia));
+    for (let ordem = 0; ordem < total; ordem++) {
+      const parte = bytes.subarray(ordem * fatia, (ordem + 1) * fatia);
+      await api('/admin/diamante-black/alimentar/parte', { method: 'POST', body: { upload_id: inicio.upload_id, ordem, base64: bytesBase64(parte) } });
+      if (msg) msg.textContent = 'Mandando em fatias: ' + (ordem + 1) + '/' + total + '...';
+    }
+    if (msg) msg.textContent = 'Guardando os pedaços no MongoDB...';
+    return api('/admin/diamante-black/alimentar/finalizar', { method: 'POST', body: { upload_id: inicio.upload_id } });
+  }
   if ($('dbAlimentarBtn')) $('dbAlimentarBtn').onclick = async () => {
     const btn = $('dbAlimentarBtn'); busy(btn, true, 'Guardando...');
     try {
       const arquivo = $('dbAlimArquivo').files && $('dbAlimArquivo').files[0];
-      const corpo = {
+      const texto = $('dbAlimTexto').value.trim();
+      const meta = {
         titulo: $('dbAlimTitulo').value.trim() || (arquivo ? arquivo.name : ''),
-        texto: $('dbAlimTexto').value.trim(),
         etiquetas: $('dbAlimEtiquetas').value.split(',').map((x) => x.trim()).filter(Boolean),
         nivel: $('dbAlimNivel').value,
       };
-      if (arquivo && !corpo.texto) {
-        if (arquivo.size > 5 * 1024 * 1024) throw new Error('Arquivo maior que 5 MB. Divide em partes.');
-        corpo.nome = arquivo.name; corpo.tipo = arquivo.type; corpo.base64 = await arquivoBase64(arquivo);
+      let bytes;
+      if (arquivo && !texto) {
+        meta.nome = arquivo.name; meta.tipo = arquivo.type;
+        bytes = new Uint8Array(await arquivo.arrayBuffer());
+      } else if (texto) {
+        meta.ehTextao = true;
+        bytes = new TextEncoder().encode(texto);
+      } else {
+        throw new Error('Escolhe um PDF/TXT ou cola o textão primeiro.');
       }
-      if (!corpo.texto && !corpo.base64) throw new Error('Escolhe um PDF/TXT ou cola o textão primeiro.');
-      const r = await api('/admin/diamante-black/alimentar', { method: 'POST', body: corpo });
+      const r = await dbAlimentarEmFatias(bytes, meta, $('dbAlimentarMsg'));
       $('dbAlimentarMsg').textContent = r.recado || 'Guardado.';
       $('dbAlimTexto').value = ''; $('dbAlimArquivo').value = '';
       dbDocumentos();

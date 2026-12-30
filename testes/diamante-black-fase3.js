@@ -39,6 +39,36 @@ async function main(){
   assert.ok(prompt.includes('sem tabela')); assert.ok(prompt.trimEnd().endsWith(FORMA_DA_RESPOSTA.trimEnd().split('\n').pop()));
   assert.ok(prompt.indexOf('FORMA DA RESPOSTA')>prompt.indexOf('CONTEUDO GUARDADO'));
   console.log('OK 9 forma descolada no fim do prompt, sem relatorio');
-  console.log('FASE3 9/9');
+  // NOVO (30/12/2026, ordem do dono): SEM teto de caracteres.
+  // Livro simulado >400 mil caracteres e >500 pedacos, com a
+  // palavra unica bem no fim: entra inteiro e a busca acha o fim.
+  const capitulo=('O conde atravessou os Carpatos durante a noite escura e fria. '.repeat(30))+'\n\n';
+  const livro=capitulo.repeat(260)+'No fim do livro aparece a palavra zumbidourado guardada.';
+  assert.ok(livro.length>400000, livro.length);
+  res=fakeRes(); await handlers.alimentar(pai({titulo:'Livro inteiro teste',texto:livro,etiquetas:['livro']}),res);
+  assert.strictEqual(res.statusCode,201,JSON.stringify(res.corpo).slice(0,200));
+  assert.ok(res.corpo.documento.pedacos>500, res.corpo.documento.pedacos);
+  assert.ok(res.corpo.documento.caracteres>400000); // limpeza de espacos, nao corte
+  assert.strictEqual(res.corpo.truncado,false);
+  console.log('OK 10 sem teto:',livro.length,'caracteres,',res.corpo.documento.pedacos,'pedacos, sem corte');
+  res=fakeRes(); await handlers.conversar(pai({mensagem:'O que aparece zumbidourado no fim?'}),res);
+  assert.ok(res.corpo.pedacos_usados.length>=1); assert.ok(res.corpo.resposta.includes('zumbidourado'));
+  console.log('OK 11 busca acha o fim do livro (alem de 1000 pedacos na colecao)');
+  // Envio em fatias: iniciar -> partes -> finalizar, fora de ordem falha.
+  res=fakeRes(); await handlers.alimentarIniciar(pai({titulo:'Fatias teste',nome:'fatias.txt',tipo:'text/plain',etiquetas:['fatias']}),res);
+  assert.strictEqual(res.statusCode,201); const up=res.corpo.upload_id;
+  const conteudo=Buffer.from('Primeira fatia do livro. '.repeat(2000)+'Segunda fatia com marcadordofim aqui.','utf8');
+  const meio=Math.floor(conteudo.length/2);
+  let r2=fakeRes(); await handlers.alimentarParte(pai({upload_id:up,ordem:1,base64:conteudo.subarray(meio).toString('base64')}),r2);
+  assert.strictEqual(r2.statusCode,409); console.log('OK 12 fatia fora de ordem recusada sem cortar');
+  r2=fakeRes(); await handlers.alimentarParte(pai({upload_id:up,ordem:0,base64:conteudo.subarray(0,meio).toString('base64')}),r2);
+  assert.strictEqual(r2.statusCode,200);
+  r2=fakeRes(); await handlers.alimentarParte(pai({upload_id:up,ordem:1,base64:conteudo.subarray(meio).toString('base64')}),r2);
+  assert.strictEqual(r2.statusCode,200);
+  r2=fakeRes(); await handlers.alimentarFinalizar(pai({upload_id:up}),r2);
+  assert.strictEqual(r2.statusCode,201,JSON.stringify(r2.corpo).slice(0,200));
+  assert.strictEqual(r2.corpo.truncado,false);
+  console.log('OK 13 envio em fatias guardou inteiro:',r2.corpo.documento.pedacos,'pedacos');
+  console.log('FASE3 13/13');
 }
 main().catch(e=>{console.error(e);process.exit(1);});
