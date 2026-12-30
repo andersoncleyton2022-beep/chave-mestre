@@ -46,7 +46,7 @@ assert.ok(prompt.includes('CARISMA (fonte: Qwen)'), 'carisma continua');
 assert.ok(prompt.includes('ALEGRIA (fonte: Cristal)'), 'alegria entrou');
 assert.ok(prompt.indexOf('PERSONALIDADE COMPLETA') < prompt.indexOf('TRACOS APROVADOS'), 'personalidade antes dos tracos');
 assert.ok(prompt.indexOf('TRACOS APROVADOS') < prompt.indexOf('REGRAS DE CORRECAO'), 'tracos antes das regras');
-assert.strictEqual(validarTracos().ligados, 9, 'nove tracos ligados');
-console.log('OK 3 - prompt com personalidade atual, Grok verbatim e 9 tracos');
+assert.strictEqual(validarTracos().ligados, 10, 'dez tracos ligados');
+console.log('OK 3 - prompt com personalidade atual, Grok verbatim e 10 tracos');
 
 console.log('\nPROVA LOCAL DA PERSONALIDADE GROK: passou em tudo.');
