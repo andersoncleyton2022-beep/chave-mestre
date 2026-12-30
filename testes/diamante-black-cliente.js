@@ -41,6 +41,30 @@ const { criarHandlers } = require('../routes/diamante-black');
   assert.ok(r1.pedacos_usados.some((p) => p.casa_origem === 'onix')); assert.ok(promptViu.includes('Raskolnikov')); ok('contexto Onix entra com origem');
   const r2 = await chamar({ mensagem: 'Quantos livros voce tem?', nivel: 'so_pai' });
   assert.strictEqual(r2.inventario.livros_total, 3); assert.strictEqual(r2.inventario.casa_turquesa, 2); assert.strictEqual(r2.inventario.casa_onix, 1);
-  assert.ok(promptViu.includes('3 livro')); ok('contagem 3 livros dois armarios');
+  assert.ok(r2.resposta.includes('Crime e Castigo')); ok('contagem 3 livros dois armarios'); // NOVO: contagem direta, sem cerebro
+  // NOVO (30/12/2026): regras em PDF nao e livro, cerebro teimoso
+  // nem e chamado na contagem, pergunta do jeito do pai entende.
+  await memoria.alimentar({ titulo: 'Regras do oficial e detalhe dos projetos', texto: 'Nunca apagar codigo.', formato: 'pdf', etiquetas: ['regras'], nivel: 'so_pai' });
+  let cerebroChamado = 0;
+  const handlers2 = criarHandlers({
+    memoria, verificarChave: verificarChaveCliente,
+    chamarCerebro: async () => { cerebroChamado += 1; return { texto: 'Tres livros: Orgulho, Dracula e Regras', provider: 'teimoso' }; },
+    listarDocumentosOnix: async ({ nivel }) => { assert.strictEqual(nivel, 'so_pai'); return docs; },
+  });
+  const chamar2 = async (body) => { let corpo; const res = { status(c) { this.c = c; return this; }, json(b) { corpo = b; return this; } };
+    await handlers2.conversar({ headers: { 'x-diamante-black-key': 'chave-teste-cliente' }, body }, res); return corpo; };
+  const r3 = await chamar2({ mensagem: 'Quanto livro o pai deu pra vc estudar filho', nivel: 'so_pai' });
+  assert.strictEqual(cerebroChamado, 0); assert.strictEqual(r3.inventario.livros_total, 3);
+  assert.ok(r3.resposta.includes('Crime e Castigo')); assert.ok(!r3.resposta.includes('Regras'));
+  assert.strictEqual(r3.inventario.livros_onix, 1); ok('contagem direta sem regras, cerebro fora');
+  // Onix falhando: conta o que enxerga e avisa honesto.
+  const handlers3 = criarHandlers({
+    memoria, verificarChave: verificarChaveCliente,
+    chamarCerebro: async () => { throw new Error('nao devia chamar'); },
+    listarDocumentosOnix: async () => ({ estado: 'falhou', documentos: [], erro: 'dormindo' }),
+  });
+  let corpo3; const res3 = { status(c) { this.c = c; return this; }, json(b) { corpo3 = b; return this; } };
+  await handlers3.conversar({ headers: { 'x-diamante-black-key': 'chave-teste-cliente' }, body: { mensagem: 'quais livros voce tem?', nivel: 'so_pai' } }, res3);
+  assert.strictEqual(corpo3.inventario.livros_total, 2); assert.ok(corpo3.resposta.includes('Aviso honesto')); ok('falha do outro armario avisada');
   console.log('cliente diamante black', n + '/' + n);
 })().catch((e) => { console.error(e); process.exit(1); });

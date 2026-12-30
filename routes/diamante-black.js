@@ -124,9 +124,24 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
       // Pergunta de contagem busca as fichas dos dois armarios e
       // injeta o numero real no prompt, sem inventar.
       let inventario = null;
+      // NOVO (30/12/2026, ordem do dono): os dois armarios como um
+      // so na visao dele. Contagem responde direto do inventario
+      // conjunto, sem depender do cerebro obedecer a ficha.
+      let respostaDiretaInventario = null;
       const perguntaNorm = String(mensagem).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-      if (/(quantos|quantas|quais).*(livro|documento|conteudo|arquivo)|(livro|documento).*(voce tem|guardado|armario)/.test(perguntaNorm)) {
+      if (/(quantos|quantas|quanto|quais|lista|listar).*(livro|documento|conteudo|arquivo)|(livro|documento).*(voce tem|tu tem|guardado|armario|deu|estudar)/.test(perguntaNorm)) {
         const ehLivro = (d) => /pdf|epub/i.test(String(d.formato || '')) || (d.etiquetas || []).some((e) => /livro/i.test(String(e)));
+        // NOVO (30/12/2026): documento de regras nao e livro, mesmo
+        // em PDF. Etiqueta explicita "livro" vence (titulo literario
+        // com "regras" continua livro se o pai etiquetou livro).
+        const ehLivroCerto = (d) => {
+          const etiquetas = (d.etiquetas || []).map((e) => String(e).toLowerCase());
+          if (etiquetas.some((e) => e === 'livro' || e === 'livros')) return true;
+          const alvo = (String(d.titulo || '') + ' ' + String(d.fonte || '') + ' ' + etiquetas.join(' '))
+            .toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+          if (/\bregras?\b|detalhe dos projetos/.test(alvo)) return false;
+          return ehLivro(d);
+        };
         let docsCasa = [];
         try { docsCasa = memoria.listarDocumentos ? await memoria.listarDocumentos({ nivel: acesso.nivel, limite: 200 }) : []; } catch (e) { docsCasa = []; }
         let docsOnix = []; let estadoOnixDocs = 'desligada';
@@ -134,10 +149,34 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
           try { const r = await listarDocumentosOnix({ nivel: acesso.nivel }); docsOnix = (r && r.documentos) || []; estadoOnixDocs = (r && r.estado) || 'falhou'; }
           catch (e) { estadoOnixDocs = 'falhou'; }
         }
-        const fichas = docsCasa.map((d) => ({ titulo: d.titulo, formato: d.formato || '', casa_origem: 'turquesa', livro: ehLivro(d) }))
-          .concat(docsOnix.map((d) => ({ titulo: d.titulo, formato: d.formato || '', casa_origem: 'onix', livro: ehLivro(d) })));
+        const fichasBrutas = docsCasa.map((d) => ({ titulo: d.titulo, formato: d.formato || '', fonte: d.fonte || '', etiquetas: d.etiquetas || [], casa_origem: 'turquesa', livro: ehLivroCerto(d) }))
+          .concat(docsOnix.map((d) => ({ titulo: d.titulo, formato: d.formato || '', fonte: d.fonte || '', etiquetas: d.etiquetas || [], casa_origem: 'onix', livro: ehLivroCerto(d) })));
+        // NOVO (30/12/2026): um so na visao dele — mesmo titulo nos
+        // dois armarios conta uma vez, com as duas origens anotadas.
+        const porTitulo = new Map();
+        for (const f of fichasBrutas) {
+          const chaveTitulo = String(f.titulo || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+          const ja = porTitulo.get(chaveTitulo);
+          if (ja) { if (!ja.origens.includes(f.casa_origem)) ja.origens.push(f.casa_origem); ja.livro = ja.livro || f.livro; }
+          else porTitulo.set(chaveTitulo, { ...f, origens: [f.casa_origem] });
+        }
+        const fichas = Array.from(porTitulo.values());
         inventario = { documentos_total: fichas.length, livros_total: fichas.filter((f) => f.livro).length,
-          casa_turquesa: docsCasa.length, casa_onix: docsOnix.length, estado_onix: estadoOnixDocs, fichas };
+          casa_turquesa: docsCasa.length, casa_onix: docsOnix.length, estado_onix: estadoOnixDocs, fichas,
+          livros_turquesa: fichas.filter((f) => f.livro && f.origens.includes('turquesa')).length,
+          livros_onix: fichas.filter((f) => f.livro && f.origens.includes('onix')).length,
+          origem: 'inventario_conjunto' };
+        // NOVO (30/12/2026): resposta direta da contagem, curta e
+        // com os nomes reais. Cerebro nao e chamado pra contar.
+        const pedeLivro = /livro/.test(perguntaNorm);
+        const escolhidos = pedeLivro ? fichas.filter((f) => f.livro) : fichas;
+        const numeros = ['Nenhum', 'Um', 'Dois', 'Três', 'Quatro', 'Cinco', 'Seis', 'Sete', 'Oito', 'Nove', 'Dez'];
+        const totalEscolhidos = escolhidos.length;
+        const rotulo = pedeLivro ? (totalEscolhidos === 1 ? 'livro' : 'livros') : (totalEscolhidos === 1 ? 'documento' : 'documentos');
+        const quemChama = acesso.nivel === 'so_pai' ? ', pai' : '';
+        respostaDiretaInventario = (numeros[totalEscolhidos] || String(totalEscolhidos)) + ' ' + rotulo + quemChama +
+          (totalEscolhidos ? ': ' + escolhidos.map((f) => f.titulo).join(', ') + '.' : '.') +
+          (estadoOnixDocs !== 'ok' ? ' Aviso honesto: o outro armario nao respondeu agora (' + estadoOnixDocs + '), contei so o que deu pra enxergar.' : '');
         memorias.push({ _id: 'inventario', titulo: 'Inventario dos armarios', fonte: 'contagem real dos documentos',
           data: new Date().toISOString().slice(0, 10), nivel: acesso.nivel,
           texto: 'Contagem real agora: ' + inventario.livros_total + ' livro(s) e ' + inventario.documentos_total +
@@ -154,7 +193,11 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
       let resposta;
       let cerebro = 'nenhum';
       let cerebroFalhou = null;
-      if (typeof chamarCerebro === 'function') {
+      // NOVO (30/12/2026): contagem direta nao chama o cerebro.
+      if (respostaDiretaInventario) {
+        resposta = respostaDiretaInventario;
+        cerebro = 'inventario_conjunto (contagem direta dos dois armarios, sem cerebro)';
+      } else if (typeof chamarCerebro === 'function') {
         try {
           const r = await chamarCerebro({ prompt, mensagem: String(mensagem), memorias, regras, pedacos, conversas, nivel: acesso.nivel });
           if (r && typeof r === 'object') {
