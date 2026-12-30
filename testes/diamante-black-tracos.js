@@ -9,9 +9,9 @@ const { ALMA_VERSAO, TETOS_TRACOS, TRACOS, tracosLigados, validarTracos, formata
 const { montarPrompt } = require('../lib/diamante-black-alma');
 
 const resumo = validarTracos();
-assert.strictEqual(ALMA_VERSAO, 'alma-v1.8-traco-criatividade');
+assert.strictEqual(ALMA_VERSAO, 'alma-v1.9-traco-disciplina');
 assert.strictEqual(TETOS_TRACOS.totalPrompt, 12000);
-assert.strictEqual(resumo.ligados, 7);
+assert.strictEqual(resumo.ligados, 8);
 assert.ok(resumo.totalCaracteres >= 1800 && resumo.totalCaracteres <= TETOS_TRACOS.totalPrompt);
 assert.strictEqual(tracosLigados()[0].id, 'paciencia');
 assert.strictEqual(tracosLigados()[0].fonte, 'Turquesa');
@@ -35,7 +35,10 @@ assert.strictEqual(TETOS_TRACOS.ligados, 15);
 assert.strictEqual(tracosLigados()[6].id, 'criatividade');
 assert.strictEqual(tracosLigados()[6].fonte, 'DeepSeek');
 assert.ok(tracosLigados()[6].texto.length >= 600 && tracosLigados()[6].texto.length <= 700);
-console.log('OK 1 - paciencia, sabedoria, carisma, alegria, forca, lealdade e criatividade ligados dentro do teto:', resumo.totalCaracteres, 'caracteres');
+assert.strictEqual(tracosLigados()[7].id, 'disciplina');
+assert.strictEqual(tracosLigados()[7].fonte, 'Onix');
+assert.ok(tracosLigados()[7].texto.length >= 600 && tracosLigados()[7].texto.length <= 700);
+console.log('OK 1 - paciencia, sabedoria, carisma, alegria, forca, lealdade, criatividade e disciplina ligados dentro do teto:', resumo.totalCaracteres, 'caracteres');
 
 const prompt = montarPrompt({
   personalidadeAtual: '(personalidade atual da Casa, inteira)',
@@ -51,6 +54,7 @@ assert.ok(prompt.includes('ALEGRIA (fonte: Cristal)'), 'traco alegria no prompt'
 assert.ok(prompt.includes('FORCA (fonte: Esmeralda)'), 'traco forca no prompt');
 assert.ok(prompt.includes('LEALDADE (fonte: Gemini)'), 'traco lealdade no prompt');
 assert.ok(prompt.includes('CRIATIVIDADE (fonte: DeepSeek)'), 'traco criatividade no prompt');
+assert.ok(prompt.includes('DISCIPLINA (fonte: Onix)'), 'traco disciplina no prompt');
 assert.ok(prompt.includes('ordem/correcao do pai > identidade Diamante Black'), 'precedencia escrita');
 assert.ok(prompt.indexOf('PACIENCIA') < prompt.indexOf('REGRAS DE CORRECAO'), 'traco antes das regras');
 console.log('OK 2 - prompt com personalidade, alma, paciencia e precedencia');
