@@ -1238,13 +1238,17 @@
     const mensagem = $('dbMensagem').value.trim();
     if (!mensagem) return;
     busy(btn, true, 'Pensando...');
+    $('dbMensagem').value = ''; // limpa a caixa ao enviar, sem ficar travada
     try {
       const r = await api('/admin/diamante-black/conversar', { method: 'POST', body: { mensagem } });
       const box = $('dbResposta');
       box.textContent = '';
       box.appendChild(el('div', { class: 'db-fala', text: r.resposta }));
       box.appendChild(el('div', { class: 'muted small-text', text: 'cérebro: ' + (r.cerebro || '-') + ' · memórias usadas: ' + ((r.memorias_usadas || []).length) + ' · regras: ' + (r.regras_usadas || 0) }));
-    } catch (e) { toast(e.message); } finally { busy(btn, false); }
+    } catch (e) {
+      if (!$('dbMensagem').value) $('dbMensagem').value = mensagem; // se falhar, devolve o texto
+      toast(e.message);
+    } finally { busy(btn, false); }
   };
   if ($('dbEnsinarBtn')) $('dbEnsinarBtn').onclick = async () => {
     const btn = $('dbEnsinarBtn');
