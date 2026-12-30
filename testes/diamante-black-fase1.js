@@ -158,6 +158,27 @@ async function main() {
   assert.ok(listaResumida.length <= 50, 'lista tem teto');
   console.log('OK 11 - tetos de ensinamento, etiquetas e lista respeitados');
 
+  // 12) Bug do Poco (30/12/2026): pergunta com a palavra do assunto
+  // (trabalho/moro/aparelho) tem que achar a memoria com a palavra
+  // do fato (carpinteiro/mora/celular), e so_pai nao vaza no publico.
+  res = fakeRes();
+  await handlers.ensinar(comoPai({
+    titulo: 'Quem é o oficial',
+    texto: 'O oficial Anderson Cleyton Braga Mascarenhas é carpinteiro de forma com mais de 13 anos de experiência, mora em Muritiba-BA e só tem o celular Poco C65, sem computador.',
+    nivel: 'so_pai',
+  }), res);
+  assert.strictEqual(res.statusCode, 201);
+  res = fakeRes();
+  await handlers.conversar(comoPai({ mensagem: 'O que você sabe do meu trabalho, de onde eu moro e do meu aparelho?' }), res);
+  assert.ok(res.corpo.memorias_usadas.length >= 1, 'pergunta de outro jeito tem que usar a memoria ensinada');
+  assert.ok(res.corpo.resposta.includes('carpinteiro'), 'resposta deveria trazer o trabalho guardado');
+  assert.ok(res.corpo.resposta.includes('Muritiba'), 'resposta deveria trazer onde mora');
+  assert.ok(res.corpo.resposta.includes('Poco C65'), 'resposta deveria trazer o aparelho');
+  res = fakeRes();
+  await handlers.conversar(comoPublico({ mensagem: 'O que você sabe do meu trabalho, de onde eu moro e do meu aparelho?' }), res);
+  assert.strictEqual(res.corpo.memorias_usadas.length, 0, 'memoria so_pai nao pode aparecer no publico nem pela ponte');
+  console.log('OK 12 - pergunta de outro jeito acha a memoria; so_pai segurada do publico');
+
   console.log('\nPROVA LOCAL DA FASE 1: passou em tudo.');
 }
 
