@@ -1236,15 +1236,27 @@
   if ($('dbConversarBtn')) $('dbConversarBtn').onclick = async () => {
     const btn = $('dbConversarBtn');
     const mensagem = $('dbMensagem').value.trim();
-    if (!mensagem) return;
-    busy(btn, true, 'Pensando...');
+    const fotoArquivo = $('dbFoto') && $('dbFoto').files && $('dbFoto').files[0];
+    if (!mensagem && !fotoArquivo) return;
+    busy(btn, true, fotoArquivo ? 'Olhando a foto...' : 'Pensando...');
     $('dbMensagem').value = ''; // limpa a caixa ao enviar, sem ficar travada
     try {
-      const r = await api('/admin/diamante-black/conversar', { method: 'POST', body: { mensagem } });
+      // NOVO (30/12/2026): foto anexada vai junto (visao Gemini).
+      let imagem;
+      if (fotoArquivo) {
+        imagem = await new Promise((resolve, reject) => {
+          const leitor = new FileReader();
+          leitor.onload = () => resolve(String(leitor.result));
+          leitor.onerror = () => reject(new Error('Não consegui ler a foto no celular.'));
+          leitor.readAsDataURL(fotoArquivo);
+        });
+      }
+      const r = await api('/admin/diamante-black/conversar', { method: 'POST', body: { mensagem: mensagem || 'O que você vê nessa foto?', imagem } });
+      if ($('dbFoto')) $('dbFoto').value = '';
       const box = $('dbResposta');
       box.textContent = '';
       box.appendChild(el('div', { class: 'db-fala', text: r.resposta }));
-      box.appendChild(el('div', { class: 'muted small-text', text: 'cérebro: ' + (r.cerebro || '-') + ' · memórias usadas: ' + ((r.memorias_usadas || []).length) + ' · pedaços: ' + ((r.pedacos_usados || []).length) + ' · regras: ' + (r.regras_usadas || 0) + (r.aprendizado ? ' · aprendeu na conversa (' + r.aprendizado.tipo + ')' : '') }));
+      box.appendChild(el('div', { class: 'muted small-text', text: 'cérebro: ' + (r.cerebro || '-') + ' · memórias usadas: ' + ((r.memorias_usadas || []).length) + ' · pedaços: ' + ((r.pedacos_usados || []).length) + ' · regras: ' + (r.regras_usadas || 0) + (r.aprendizado ? ' · aprendeu na conversa (' + r.aprendizado.tipo + ')' : '') + (r.foto_recebida ? ' · viu a foto 📷' : '') + (r.pesquisa && r.pesquisa.estado === 'ok' ? ' · pesquisou na internet 🔎 ' + ((r.pesquisa.fontes || []).length) + ' fontes' : '') }));
     } catch (e) {
       if (!$('dbMensagem').value) $('dbMensagem').value = mensagem; // se falhar, devolve o texto
       toast(e.message);

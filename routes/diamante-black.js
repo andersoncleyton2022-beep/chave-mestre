@@ -23,6 +23,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
+// NOVO (30/12/2026): poderes pesquisa internet + visao foto.
+const { pesquisarNaInternet, normalizarFoto } = require('../lib/diamante-black-poderes');
 
 function responder(res, status, corpo) {
   if (typeof res.status === 'function' && typeof res.json === 'function') {
@@ -34,7 +36,7 @@ function responder(res, status, corpo) {
   return undefined;
 }
 
-function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAtual = '', ligado = true, buscarOnix = null, listarDocumentosOnix = null } = {}) { // NOVO 30/12: busca conjunta + inventario Onix
+function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAtual = '', ligado = true, buscarOnix = null, listarDocumentosOnix = null, buscarInternet = null } = {}) { // NOVO 30/12: busca conjunta + inventario Onix + pesquisa internet
   if (!memoria) throw new Error('criarHandlers precisa da memoria do Diamante Black.');
 
   async function autorizar(req, res) {
@@ -63,9 +65,11 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
   async function conversar(req, res) {
     const acesso = await autorizar(req, res);
     if (!acesso) return;
-    const mensagem = req.body && req.body.mensagem;
+    // NOVO (30/12/2026): foto anexada entra na conversa (visao).
+    const foto = normalizarFoto(req.body);
+    const mensagem = (req.body && req.body.mensagem) || (foto.length ? 'O que voce ve nessa foto? Descreve de verdade, sem inventar.' : '');
     if (!mensagem || !String(mensagem).trim()) {
-      return responder(res, 400, { ok: false, erro: 'Manda a mensagem primeiro.' });
+      return responder(res, 400, { ok: false, erro: 'Manda a mensagem ou uma foto primeiro.' });
     }
     try {
       // Busca antes de responder: regras primeiro, depois memorias.
@@ -184,6 +188,24 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
             ' no armario do Onix' + (estadoOnixDocs !== 'ok' ? ', inventario do Onix ' + estadoOnixDocs + ' — avisa se faltar' : '') +
             '). Titulos: ' + (fichas.map((f) => f.titulo + ' (' + (f.casa_origem === 'onix' ? 'Onix' : 'Turquesa') + ')').join('; ') || 'nenhum') + '.' });
       }
+      // NOVO (30/12/2026): pesquisa na internet pelas chaves de
+      // busca da Casa, so quando pede/fato de agora. Fonte real
+      // entra como memoria da conversa; sem resultado, honesto.
+      let pesquisa = { estado: 'nao-pedida', fontes: [] };
+      if (!respostaDiretaInventario && typeof buscarInternet === 'function') {
+        pesquisa = await pesquisarNaInternet(mensagem, { buscar: buscarInternet });
+        if (pesquisa.estado === 'ok' && pesquisa.fontes.length) {
+          memorias.push({ _id: 'pesquisa-internet', titulo: 'Pesquisa na internet agora', fonte: 'busca da Casa (' + (pesquisa.alias || 'busca') + ')',
+            data: new Date().toISOString().slice(0, 10), nivel: acesso.nivel,
+            texto: 'Resultado real da pesquisa na internet sobre "' + pesquisa.consulta + '". Responde usando SO isto pro fato de agora, citando 2 ou 3 fontes com titulo e link exatamente como vieram, sem inventar fato nem fonte. ' +
+              (pesquisa.resposta_busca ? 'Resumo da busca: ' + pesquisa.resposta_busca + ' ' : '') +
+              'Fontes: ' + pesquisa.fontes.map((f) => f.titulo + ' — ' + f.url + (f.trecho ? ' (' + f.trecho + ')' : '')).join(' | ') });
+        } else if (pesquisa.estado !== 'nao-pedida') {
+          memorias.push({ _id: 'pesquisa-internet', titulo: 'Pesquisa na internet agora', fonte: 'busca da Casa',
+            data: new Date().toISOString().slice(0, 10), nivel: acesso.nivel,
+            texto: 'Pesquisei na internet agora e nao achei resultado confiavel (' + pesquisa.estado + '). Diz isso honesto, sem inventar fato nem fonte.' });
+        }
+      }
       // NOVO (30/12/2026): historico curto do chat cliente, teto 10.
       const historicoBruto = (req.body && req.body.historico) || [];
       const historico = (Array.isArray(historicoBruto) ? historicoBruto : []).slice(-10)
@@ -199,7 +221,7 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
         cerebro = 'inventario_conjunto (contagem direta dos dois armarios, sem cerebro)';
       } else if (typeof chamarCerebro === 'function') {
         try {
-          const r = await chamarCerebro({ prompt, mensagem: String(mensagem), memorias, regras, pedacos, conversas, nivel: acesso.nivel });
+          const r = await chamarCerebro({ prompt: prompt + (foto.length ? '\n\nFOTO ANEXADA: a pessoa mandou uma foto junto e voce CONSEGUE enxergar. Responde sobre o que esta na foto de verdade, sem inventar.' : ''), mensagem: String(mensagem), memorias, regras, pedacos, conversas, nivel: acesso.nivel, midias: foto.length ? foto : undefined });
           if (r && typeof r === 'object') {
             resposta = r.texto || r.text || '';
             cerebro = 'rodizio da Casa' + (r.provider ? ' (' + r.provider + (r.model ? '/' + r.model : '') + ')' : '');
@@ -240,6 +262,8 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
         memorias_usadas: memorias.map((m) => ({ id: m._id, titulo: m.titulo, fonte: m.fonte, data: m.data })),
         pedacos_usados: pedacos.map((x) => ({ id: x._id, titulo: x.titulo, ordem: x.ordem, fonte: x.fonte, data: x.data, casa_origem: x.casa_origem || 'turquesa' })),
         busca_conjunta: buscaConjunta,
+        pesquisa: { estado: pesquisa.estado, consulta: pesquisa.consulta || null, fontes: pesquisa.fontes || [] },
+        foto_recebida: foto.length > 0,
         inventario,
         conversas_usadas: conversas.length,
         aprendizado,

@@ -196,7 +196,9 @@
       <h2>🖤 Diamante Black</h2>
       <p class="muted">Sua IA própria aprendendo com você. Ensina, corrige e pergunta de outro jeito pra provar que lembrou. Memória nasce <b>só sua</b>.</p>
       <label>Conversar</label>
-      <textarea id="dbMensagem" rows="3" placeholder="Pergunta pra ele..."></textarea>
+      <textarea id="dbMensagem" rows="3" placeholder="Pergunta pra ele... Ex.: pesquisa na internet..."></textarea>
+      <label>Foto pra ele ver (opcional)</label>
+      <input id="dbFoto" type="file" accept="image/*">
       <button id="dbConversarBtn" class="primary">Conversar</button>
       <div id="dbResposta" class="db-resposta" aria-live="polite"></div>
     </div>
@@ -326,7 +328,7 @@
 </dialog>
 
 <div id="toast" class="toast" hidden></div>
-<script src="app.js?v=42"></script>
+<script src="app.js?v=43"></script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
