@@ -24,7 +24,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 // NOVO (30/12/2026): poderes pesquisa internet + visao foto.
-const { pesquisarNaInternet, normalizarFoto, normalizarAudio } = require('../lib/diamante-black-poderes'); // NOVO 31/12: ouvido
+const { pesquisarNaInternet, normalizarFoto, normalizarAudio, normalizarVideo } = require('../lib/diamante-black-poderes'); // NOVO 31/12: ouvido + video/foto 3 juntos
 
 function responder(res, status, corpo) {
   if (typeof res.status === 'function' && typeof res.json === 'function') {
@@ -72,9 +72,15 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
     // cerebro multimodal ouvir e responder de verdade (abaixo).
     const audio = normalizarAudio(req.body);
     const audioVeioInvalido = Boolean(req.body && req.body.audio) && !audio.length;
-    const mensagem = (req.body && req.body.mensagem) || (audio.length ? 'Ouve esse audio e responde ao que foi falado, de verdade, sem inventar.' : (foto.length ? 'O que voce ve nessa foto? Descreve de verdade, sem inventar.' : ''));
+    // NOVO (31/12/2026, video/foto dos 3 juntos): campo video ou
+    // video_url do YouTube entra junto; video_recebido so vira
+    // true se o cerebro multimodal assistir e responder de verdade.
+    const video = normalizarVideo(req.body);
+    const videoVeioInvalido = Boolean(req.body && (req.body.video || req.body.video_url)) && !video.length;
+    const fotoVeioInvalida = Boolean(req.body && (req.body.foto || req.body.imagem)) && !foto.length;
+    const mensagem = (req.body && req.body.mensagem) || (video.length ? 'Assiste esse video e responde o que acontece nele, de verdade, sem inventar.' : (audio.length ? 'Ouve esse audio e responde ao que foi falado, de verdade, sem inventar.' : (foto.length ? 'O que voce ve nessa foto? Descreve de verdade, sem inventar.' : '')));
     if (!mensagem || !String(mensagem).trim()) {
-      return responder(res, 400, { ok: false, audio_recebido: false, erro: 'Manda a mensagem, uma foto ou um audio primeiro.' });
+      return responder(res, 400, { ok: false, audio_recebido: false, video_recebido: false, foto_recebida: false, erro: 'Manda a mensagem, uma foto, um audio ou um video primeiro.' });
     }
     try {
       // Busca antes de responder: regras primeiro, depois memorias.
@@ -220,6 +226,7 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
       let resposta;
       let cerebro = 'nenhum';
       let audioOuvido = false; // NOVO 31/12: so true com resposta real do cerebro ouvindo
+      let videoAssistido = false; let fotoVista = false; // NOVO 31/12: idem video/foto
       let cerebroFalhou = null;
       // NOVO (30/12/2026): contagem direta nao chama o cerebro.
       if (respostaDiretaInventario) {
@@ -227,8 +234,9 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
         cerebro = 'inventario_conjunto (contagem direta dos dois armarios, sem cerebro)';
       } else if (typeof chamarCerebro === 'function') {
         try {
-          const midias = foto.concat(audio);
-          const r = await chamarCerebro({ prompt: prompt + (foto.length ? '\n\nFOTO ANEXADA: a pessoa mandou uma foto junto e voce CONSEGUE enxergar. Responde sobre o que esta na foto de verdade, sem inventar.' : '') + (audio.length ? '\n\nAUDIO ANEXADO: a pessoa mandou um audio junto e voce CONSEGUE ouvir. Ouve de verdade e responde ao que foi falado no audio, sem inventar o que nao ouviu.' : ''), mensagem: String(mensagem), memorias, regras, pedacos, conversas, nivel: acesso.nivel, midias: midias.length ? midias : undefined, timeoutMs: audio.length ? 20000 : undefined });
+          const midias = foto.concat(audio, video); // NOVO 31/12: video junto
+          const avisoVideo = video.length ? '\n\nVIDEO ANEXADO: a pessoa mandou um video junto e voce CONSEGUE assistir. Assiste de verdade e responde no formato pedido na mensagem, sem inventar o que nao viu.' + (video[0].so_capa ? ' ATENCAO: veio SO A CAPA do video, nao o video inteiro: diz so o que a capa mostra, sem fingir que assistiu.' : '') + (video[0].parcial ? ' ATENCAO: veio so um TRECHO do video: diz so o que o trecho mostra.' : '') + (video[0].legenda ? ' Legenda que veio junto: ' + video[0].legenda : '') + (video[0].duracao_segundos ? ' Duracao: ' + video[0].duracao_segundos + 's.' : '') : '';
+          const r = await chamarCerebro({ prompt: prompt + (foto.length ? '\n\nFOTO ANEXADA: a pessoa mandou uma foto junto e voce CONSEGUE enxergar. Responde sobre o que esta na foto de verdade, sem inventar.' : '') + (audio.length ? '\n\nAUDIO ANEXADO: a pessoa mandou um audio junto e voce CONSEGUE ouvir. Ouve de verdade e responde ao que foi falado no audio, sem inventar o que nao ouviu.' : '') + avisoVideo, mensagem: String(mensagem), memorias, regras, pedacos, conversas, nivel: acesso.nivel, midias: midias.length ? midias : undefined, timeoutMs: video.length ? 35000 : ((audio.length || foto.length) ? 20000 : undefined) });
           if (r && typeof r === 'object') {
             resposta = r.texto || r.text || '';
             cerebro = 'rodizio da Casa' + (r.provider ? ' (' + r.provider + (r.model ? '/' + r.model : '') + ')' : '');
@@ -238,6 +246,8 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
           }
           if (!String(resposta || '').trim()) throw new Error('o cerebro nao devolveu texto');
           if (audio.length) audioOuvido = true; // NOVO 31/12: ouviu de verdade
+          if (video.length) videoAssistido = true; // NOVO 31/12: assistiu de verdade
+          if (foto.length) fotoVista = true; // NOVO 31/12: viu de verdade
         } catch (erro) {
           cerebroFalhou = erro;
           resposta = null;
@@ -271,7 +281,11 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
         pedacos_usados: pedacos.map((x) => ({ id: x._id, titulo: x.titulo, ordem: x.ordem, fonte: x.fonte, data: x.data, casa_origem: x.casa_origem || 'turquesa' })),
         busca_conjunta: buscaConjunta,
         pesquisa: { estado: pesquisa.estado, consulta: pesquisa.consulta || null, fontes: pesquisa.fontes || [] },
-        foto_recebida: foto.length > 0,
+        // NOVO (31/12/2026): foto_recebida so true se viu de verdade.
+        foto_recebida: fotoVista,
+        foto_estado: fotoVista ? 'vista' : (foto.length ? 'falhou' : (fotoVeioInvalida ? 'invalida' : 'nao-veio')),
+        video_recebido: videoAssistido,
+        video_estado: videoAssistido ? (video[0].so_capa ? 'so-capa-vista' : 'assistido') : (video.length ? 'falhou' : (videoVeioInvalido ? 'invalido' : 'nao-veio')),
         // NOVO (31/12/2026): confirmacao honesta do ouvido. Sem
         // audio, invalido, falhou ou fallback: false, nunca fingido.
         audio_recebido: audioOuvido,

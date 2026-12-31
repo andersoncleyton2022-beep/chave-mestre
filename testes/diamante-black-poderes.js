@@ -1,7 +1,7 @@
 'use strict';
 // Teste poderes Diamante Black (30/12/2026): pesquisa + visao, sem rede.
 const assert = require('assert');
-const { querPesquisaWeb, pesquisarNaInternet, normalizarFoto, normalizarAudio } = require('../lib/diamante-black-poderes'); // NOVO 31/12 ouvido
+const { querPesquisaWeb, pesquisarNaInternet, normalizarFoto, normalizarAudio, normalizarVideo } = require('../lib/diamante-black-poderes'); // NOVO 31/12 ouvido
 const { MemoriaDiamanteBlack, colecaoLocal } = require('../lib/diamante-black-memoria');
 const { criarHandlers } = require('../routes/diamante-black');
 (async () => {
@@ -60,5 +60,26 @@ const { criarHandlers } = require('../routes/diamante-black');
   assert.strictEqual(rInv.audio_recebido, false); assert.strictEqual(rInv.audio_estado, 'invalido'); ok('audio invalido: false honesto');
   const rSem = await chamarAudio({ mensagem: 'oi filho' });
   assert.strictEqual(rSem.audio_recebido, false); assert.strictEqual(rSem.audio_estado, 'nao-veio'); ok('sem audio: conversa normal igual');
+  // NOVO (31/12/2026): video/foto dos 3 juntos.
+  const videoB64 = Buffer.alloc(400, 9).toString('base64');
+  const vid = normalizarVideo({ video: 'data:video/mp4;base64,' + videoB64, video_parcial: true });
+  assert.strictEqual(vid.length, 1); assert.strictEqual(vid[0].tipo, 'video'); assert.strictEqual(vid[0].parcial, true);
+  assert.strictEqual(normalizarVideo({ video_url: 'https://youtu.be/abcdefghijk' })[0].tipo, 'youtube');
+  assert.strictEqual(normalizarVideo({ video_url: 'https://exemplo.test/video.mp4' }).length, 0);
+  assert.strictEqual(normalizarVideo({ video: 'data:text/plain;base64,' + videoB64 }).length, 0);
+  const capa = normalizarVideo({ video: 'data:image/jpeg;base64,' + videoB64, video_so_capa: true });
+  assert.strictEqual(capa[0].tipo, 'imagem'); assert.strictEqual(capa[0].so_capa, true); ok('video mp4/youtube/capa entram, URL qualquer e mime errado nao');
+  const rVid = await chamarAudio({ mensagem: 'VISTO/TOM/CONTEXTO desse video', nivel: 'so_pai', video: 'data:video/mp4;base64,' + videoB64 });
+  assert.strictEqual(rVid.video_recebido, true); assert.strictEqual(rVid.video_estado, 'assistido');
+  assert.strictEqual(viuMidias[0].tipo, 'video'); assert.strictEqual(timeoutViu, 35000);
+  assert.ok(promptViu.includes('VIDEO ANEXADO')); ok('video chega no cerebro, 35s, video_recebido true real');
+  const rFoto = await chamarAudio({ mensagem: 'o que tem na foto?', foto: 'data:image/jpeg;base64,' + videoB64 });
+  assert.strictEqual(rFoto.foto_recebida, true); assert.strictEqual(rFoto.foto_estado, 'vista');
+  assert.strictEqual(timeoutViu, 20000); ok('foto 20s, foto_recebida true real');
+  let corpoFalhaVid; const resFV = { status(c) { this.c = c; return this; }, json(b) { corpoFalhaVid = b; return this; } };
+  await handlersFalha.conversar({ headers: {}, body: { mensagem: 've esse video', video: 'data:video/mp4;base64,' + videoB64, foto: 'data:image/jpeg;base64,' + videoB64 } }, resFV);
+  assert.strictEqual(corpoFalhaVid.video_recebido, false); assert.strictEqual(corpoFalhaVid.foto_recebida, false); ok('cerebro falhou: video/foto false, sem fingir');
+  const rInvV = await chamarAudio({ mensagem: 'oi', video: 'data:text/plain;base64,' + videoB64 });
+  assert.strictEqual(rInvV.video_recebido, false); assert.strictEqual(rInvV.video_estado, 'invalido'); ok('video invalido: false honesto');
   console.log('PODERES', n + '/' + n);
 })().catch((e) => { console.error(e); process.exit(1); });
