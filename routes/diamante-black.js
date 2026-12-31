@@ -24,7 +24,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 // NOVO (30/12/2026): poderes pesquisa internet + visao foto.
-const { pesquisarNaInternet, normalizarFoto } = require('../lib/diamante-black-poderes');
+const { pesquisarNaInternet, normalizarFoto, normalizarAudio } = require('../lib/diamante-black-poderes'); // NOVO 31/12: ouvido
 
 function responder(res, status, corpo) {
   if (typeof res.status === 'function' && typeof res.json === 'function') {
@@ -67,9 +67,14 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
     if (!acesso) return;
     // NOVO (30/12/2026): foto anexada entra na conversa (visao).
     const foto = normalizarFoto(req.body);
-    const mensagem = (req.body && req.body.mensagem) || (foto.length ? 'O que voce ve nessa foto? Descreve de verdade, sem inventar.' : '');
+    // NOVO (31/12/2026, ouvido dos 3 juntos): campo audio com audio
+    // de verdade entra junto; audio_recebido so vira true se o
+    // cerebro multimodal ouvir e responder de verdade (abaixo).
+    const audio = normalizarAudio(req.body);
+    const audioVeioInvalido = Boolean(req.body && req.body.audio) && !audio.length;
+    const mensagem = (req.body && req.body.mensagem) || (audio.length ? 'Ouve esse audio e responde ao que foi falado, de verdade, sem inventar.' : (foto.length ? 'O que voce ve nessa foto? Descreve de verdade, sem inventar.' : ''));
     if (!mensagem || !String(mensagem).trim()) {
-      return responder(res, 400, { ok: false, erro: 'Manda a mensagem ou uma foto primeiro.' });
+      return responder(res, 400, { ok: false, audio_recebido: false, erro: 'Manda a mensagem, uma foto ou um audio primeiro.' });
     }
     try {
       // Busca antes de responder: regras primeiro, depois memorias.
@@ -214,6 +219,7 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
       const prompt = montarPrompt({ personalidadeAtual, memorias, regras, pedacos, conversas: historico.concat(conversas) });
       let resposta;
       let cerebro = 'nenhum';
+      let audioOuvido = false; // NOVO 31/12: so true com resposta real do cerebro ouvindo
       let cerebroFalhou = null;
       // NOVO (30/12/2026): contagem direta nao chama o cerebro.
       if (respostaDiretaInventario) {
@@ -221,7 +227,8 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
         cerebro = 'inventario_conjunto (contagem direta dos dois armarios, sem cerebro)';
       } else if (typeof chamarCerebro === 'function') {
         try {
-          const r = await chamarCerebro({ prompt: prompt + (foto.length ? '\n\nFOTO ANEXADA: a pessoa mandou uma foto junto e voce CONSEGUE enxergar. Responde sobre o que esta na foto de verdade, sem inventar.' : ''), mensagem: String(mensagem), memorias, regras, pedacos, conversas, nivel: acesso.nivel, midias: foto.length ? foto : undefined });
+          const midias = foto.concat(audio);
+          const r = await chamarCerebro({ prompt: prompt + (foto.length ? '\n\nFOTO ANEXADA: a pessoa mandou uma foto junto e voce CONSEGUE enxergar. Responde sobre o que esta na foto de verdade, sem inventar.' : '') + (audio.length ? '\n\nAUDIO ANEXADO: a pessoa mandou um audio junto e voce CONSEGUE ouvir. Ouve de verdade e responde ao que foi falado no audio, sem inventar o que nao ouviu.' : ''), mensagem: String(mensagem), memorias, regras, pedacos, conversas, nivel: acesso.nivel, midias: midias.length ? midias : undefined, timeoutMs: audio.length ? 20000 : undefined });
           if (r && typeof r === 'object') {
             resposta = r.texto || r.text || '';
             cerebro = 'rodizio da Casa' + (r.provider ? ' (' + r.provider + (r.model ? '/' + r.model : '') + ')' : '');
@@ -230,6 +237,7 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
             cerebro = 'rodizio da Casa';
           }
           if (!String(resposta || '').trim()) throw new Error('o cerebro nao devolveu texto');
+          if (audio.length) audioOuvido = true; // NOVO 31/12: ouviu de verdade
         } catch (erro) {
           cerebroFalhou = erro;
           resposta = null;
@@ -264,6 +272,10 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
         busca_conjunta: buscaConjunta,
         pesquisa: { estado: pesquisa.estado, consulta: pesquisa.consulta || null, fontes: pesquisa.fontes || [] },
         foto_recebida: foto.length > 0,
+        // NOVO (31/12/2026): confirmacao honesta do ouvido. Sem
+        // audio, invalido, falhou ou fallback: false, nunca fingido.
+        audio_recebido: audioOuvido,
+        audio_estado: audioOuvido ? 'ouvido' : (audio.length ? 'falhou' : (audioVeioInvalido ? 'invalido' : 'nao-veio')),
         inventario,
         conversas_usadas: conversas.length,
         aprendizado,
