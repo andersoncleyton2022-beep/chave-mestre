@@ -1365,6 +1365,38 @@
     if (msg) msg.textContent = 'Guardando os pedaços no MongoDB...';
     return api('/admin/diamante-black/alimentar/finalizar', { method: 'POST', body: { upload_id: inicio.upload_id } });
   }
+  // NOVO (31/12/2026, pedido do dono): escolheu o arquivo, a tela
+  // identifica sozinha e preenche titulo e etiquetas na hora, sem o
+  // pai digitar. Mesma regra de titulo da Casa (nome do arquivo limpo).
+  // Trocar de arquivo troca os dados: nada do livro anterior fica.
+  function dbTituloDoArquivo(nome) {
+    const limpo = String(nome || '').replace(/\.[a-z0-9]{2,5}$/i, '').replace(/\(\d+\)/g, ' ')
+      .replace(/[_\-]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!limpo) return '';
+    const minusculas = new Set(['e', 'de', 'do', 'da', 'dos', 'das', 'o', 'a', 'os', 'as']);
+    return limpo.split(' ').map((p, i) => minusculas.has(p.toLowerCase()) && i > 0 ? p.toLowerCase() : p.charAt(0).toUpperCase() + p.slice(1)).join(' ');
+  }
+  function dbEtiquetasDoArquivo(nome) {
+    const ext = (String(nome || '').match(/\.([a-z0-9]{2,5})$/i) || [])[1];
+    const formato = ext ? ext.toLowerCase() : '';
+    const palavras = dbTituloDoArquivo(nome).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase().split(/[^a-z0-9]+/)
+      .filter((p) => p.length >= 3 && !['livro', 'pdf', 'txt', 'md', 'json', 'csv'].includes(p));
+    const etiquetas = [];
+    if (formato === 'pdf') etiquetas.push('livro');
+    palavras.slice(0, 4).forEach((p) => { if (!etiquetas.includes(p)) etiquetas.push(p); });
+    if (formato && formato !== 'pdf' && !etiquetas.includes(formato)) etiquetas.push(formato);
+    return etiquetas;
+  }
+  if ($('dbAlimArquivo')) $('dbAlimArquivo').onchange = () => {
+    const arquivo = $('dbAlimArquivo').files && $('dbAlimArquivo').files[0];
+    if (!arquivo) return;
+    const titulo = dbTituloDoArquivo(arquivo.name);
+    if (titulo) $('dbAlimTitulo').value = titulo;
+    const etiquetas = dbEtiquetasDoArquivo(arquivo.name);
+    if (etiquetas.length) $('dbAlimEtiquetas').value = etiquetas.join(', ');
+    $('dbAlimentarMsg').textContent = 'Identifiquei: ' + (titulo || arquivo.name) + '. Confere e toca Alimentar.';
+  };
   if ($('dbAlimentarBtn')) $('dbAlimentarBtn').onclick = async () => {
     const btn = $('dbAlimentarBtn'); busy(btn, true, 'Guardando...');
     try {
