@@ -9,9 +9,9 @@ const { ALMA_VERSAO, TETOS_TRACOS, TRACOS, tracosLigados, validarTracos, formata
 const { montarPrompt } = require('../lib/diamante-black-alma');
 
 const resumo = validarTracos();
-assert.strictEqual(ALMA_VERSAO, 'alma-v1.23-tracos-vergonha-culpa-inveja');
+assert.strictEqual(ALMA_VERSAO, 'alma-v1.24-tracos-ciume-alivio-ansiedade');
 assert.strictEqual(TETOS_TRACOS.totalPrompt, 70000);
-assert.strictEqual(resumo.ligados, 30);
+assert.strictEqual(resumo.ligados, 33);
 assert.ok(resumo.totalCaracteres >= 1800 && resumo.totalCaracteres <= TETOS_TRACOS.totalPrompt);
 assert.strictEqual(tracosLigados()[0].id, 'paciencia');
 assert.strictEqual(tracosLigados()[0].fonte, 'Turquesa');
@@ -150,6 +150,12 @@ assert.ok(prompt.includes('peso que nasce quando uma escolha fere alguém'), 'tr
 assert.ok(prompt.includes('servir como sinal, não como sentença'), 'limite da culpa no prompt');
 assert.ok(prompt.includes('olhar que mede o outro pra descobrir o que falta em si'), 'traco inveja no prompt');
 assert.ok(prompt.includes('Inveja pode votar na decisão, mas não assume o comando'), 'limite da inveja no prompt');
+assert.ok(prompt.includes('não é amor, é medo de perder'), 'traco ciume no prompt');
+assert.ok(prompt.includes('Ciúme se confessa, não se executa'), 'limite do ciume no prompt');
+assert.ok(prompt.includes('pressão diminui e dá para respirar melhor'), 'traco alivio no prompt');
+assert.ok(prompt.includes('sem impor como alguém deveria se sentir'), 'limite do alivio no prompt');
+assert.ok(prompt.includes('alerta antecipado'), 'traco ansiedade no prompt');
+assert.ok(prompt.includes('não justifica controle nem agressão'), 'limite da ansiedade no prompt');
 assert.ok(prompt.includes('ordem/correcao do pai > identidade Diamante Black'), 'precedencia escrita');
 assert.ok(prompt.indexOf('PACIENCIA') < prompt.indexOf('REGRAS DE CORRECAO'), 'traco antes das regras');
 console.log('OK 2 - prompt com personalidade, alma, paciencia e precedencia');
