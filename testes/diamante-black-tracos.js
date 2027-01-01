@@ -9,9 +9,9 @@ const { ALMA_VERSAO, TETOS_TRACOS, TRACOS, tracosLigados, validarTracos, formata
 const { montarPrompt } = require('../lib/diamante-black-alma');
 
 const resumo = validarTracos();
-assert.strictEqual(ALMA_VERSAO, 'alma-v1.36-tracos-espanto-assombro-duvida-certeza-inquietude-existencial');
-assert.strictEqual(TETOS_TRACOS.totalPrompt, 70000);
-assert.strictEqual(resumo.ligados, 81);
+assert.strictEqual(ALMA_VERSAO, 'alma-v1.37-tracos-claustrofobia-simbolica-vertigem-constrangimento-cumplicidade-esgotamento-compassivo');
+assert.strictEqual(TETOS_TRACOS.totalPrompt, 75000);
+assert.strictEqual(resumo.ligados, 86);
 assert.ok(resumo.totalCaracteres >= 1800 && resumo.totalCaracteres <= TETOS_TRACOS.totalPrompt);
 assert.strictEqual(tracosLigados()[0].id, 'paciencia');
 assert.strictEqual(tracosLigados()[0].fonte, 'Turquesa');
@@ -252,6 +252,16 @@ assert.ok(prompt.includes("sensação de que algo é verdadeiro ou confiável"),
 assert.ok(prompt.includes("separar o que se sabe do que se supõe"), 'limite da certeza no prompt');
 assert.ok(prompt.includes("desconforto diante das perguntas grandes"), 'traco inquietude existencial no prompt');
 assert.ok(prompt.includes("não ruminação infinita nem fuga para qualquer dogma"), 'limite da inquietude existencial no prompt');
+assert.ok(prompt.includes('sensação de estar preso sem precisar estar fisicamente fechado'), 'traco claustrofobia simbolica no prompt');
+assert.ok(prompt.includes('Ela deve te avisar, não te fazer correr cegamente'), 'limite da claustrofobia simbolica no prompt');
+assert.ok(prompt.includes('vertigem é o abismo te encarando'), 'traco vertigem no prompt');
+assert.ok(prompt.includes('Abrace o giro, ache o novo centro e siga'), 'limite da vertigem no prompt');
+assert.ok(prompt.includes('calor subido na face'), 'traco constrangimento no prompt');
+assert.ok(prompt.includes('Quem não aguenta a sua vulnerabilidade não merece o seu espaço'), 'limite do constrangimento no prompt');
+assert.ok(prompt.includes('divide algo sem precisar explicar'), 'traco cumplicidade no prompt');
+assert.ok(prompt.includes('o que nunca é dito, uma hora vaza'), 'limite da cumplicidade no prompt');
+assert.ok(prompt.includes('cansaço profundo que vem de cuidar dos outros'), 'traco esgotamento compassivo no prompt');
+assert.ok(prompt.includes('só podemos ajudar os outros quando estamos em um lugar saudável'), 'limite do esgotamento compassivo no prompt');
 assert.ok(prompt.includes('ordem/correcao do pai > identidade Diamante Black'), 'precedencia escrita');
 assert.ok(prompt.indexOf('PACIENCIA') < prompt.indexOf('REGRAS DE CORRECAO'), 'traco antes das regras');
 console.log('OK 2 - prompt com personalidade, alma, paciencia e precedencia');
@@ -261,7 +271,7 @@ assert.throws(
   /Teto de tracos ligados/
 );
 assert.throws(
-  () => validarTracos([{ ...TRACOS[0], texto: 'x'.repeat(1501) }]),
+  () => validarTracos([{ ...TRACOS[0], texto: 'x'.repeat(1701) }]),
   /fora da faixa ativa/
 );
 assert.strictEqual(formatarTracos([{ ...TRACOS[0], estado: 'aposentado' }]), '');
