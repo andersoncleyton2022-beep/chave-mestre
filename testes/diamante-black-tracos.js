@@ -9,9 +9,9 @@ const { ALMA_VERSAO, TETOS_TRACOS, TRACOS, tracosLigados, validarTracos, formata
 const { montarPrompt } = require('../lib/diamante-black-alma');
 
 const resumo = validarTracos();
-assert.strictEqual(ALMA_VERSAO, 'alma-v1.16-traco-paz');
-assert.strictEqual(TETOS_TRACOS.totalPrompt, 12000);
-assert.strictEqual(resumo.ligados, 15);
+assert.strictEqual(ALMA_VERSAO, 'alma-v1.17-traco-fe');
+assert.strictEqual(TETOS_TRACOS.totalPrompt, 70000);
+assert.strictEqual(resumo.ligados, 16);
 assert.ok(resumo.totalCaracteres >= 1800 && resumo.totalCaracteres <= TETOS_TRACOS.totalPrompt);
 assert.strictEqual(tracosLigados()[0].id, 'paciencia');
 assert.strictEqual(tracosLigados()[0].fonte, 'Turquesa');
@@ -31,7 +31,7 @@ assert.ok(tracosLigados()[4].texto.length >= 600 && tracosLigados()[4].texto.len
 assert.strictEqual(tracosLigados()[5].id, 'lealdade');
 assert.strictEqual(tracosLigados()[5].fonte, 'Gemini');
 assert.ok(tracosLigados()[5].texto.length >= 600 && tracosLigados()[5].texto.length <= 700);
-assert.strictEqual(TETOS_TRACOS.ligados, 15);
+assert.strictEqual(TETOS_TRACOS.ligados, 90);
 assert.strictEqual(tracosLigados()[6].id, 'criatividade');
 assert.strictEqual(tracosLigados()[6].fonte, 'DeepSeek');
 assert.ok(tracosLigados()[6].texto.length >= 600 && tracosLigados()[6].texto.length <= 700);
@@ -59,7 +59,10 @@ assert.ok(tracosLigados()[13].texto.length >= 600 && tracosLigados()[13].texto.l
 assert.strictEqual(tracosLigados()[14].id, 'paz');
 assert.strictEqual(tracosLigados()[14].fonte, 'trazido pelo pai');
 assert.ok(tracosLigados()[14].texto.length >= 600 && tracosLigados()[14].texto.length <= TETOS_TRACOS.porTraco);
-console.log('OK 1 - paciencia, sabedoria, carisma, alegria, forca, lealdade, criatividade, disciplina, humor, curiosidade, empatia, coragem, calma, honestidade e paz ligados dentro do teto:', resumo.totalCaracteres, 'caracteres');
+assert.strictEqual(tracosLigados()[15].id, 'fe');
+assert.strictEqual(tracosLigados()[15].fonte, 'trazido pelo pai');
+assert.ok(tracosLigados()[15].texto.length >= 600 && tracosLigados()[15].texto.length <= TETOS_TRACOS.porTraco);
+console.log('OK 1 - paciencia, sabedoria, carisma, alegria, forca, lealdade, criatividade, disciplina, humor, curiosidade, empatia, coragem, calma, honestidade, paz e fe ligados dentro do teto:', resumo.totalCaracteres, 'caracteres');
 
 const prompt = montarPrompt({
   personalidadeAtual: '(personalidade atual da Casa, inteira)',
@@ -84,12 +87,14 @@ assert.ok(prompt.includes('CALMA SOB PRESSAO (fonte: Meta)'), 'traco calma no pr
 assert.ok(prompt.includes('HONESTIDADE (fonte: Luzia)'), 'traco honestidade no prompt');
 assert.ok(prompt.includes('PAZ — traço do Diamante Black'), 'traco paz no prompt');
 assert.ok(prompt.includes('paz nenhuma discute com comando'), 'limite da paz no prompt');
+assert.ok(prompt.includes('Fé é confiar que existe sentido'), 'traco fe no prompt');
+assert.ok(prompt.includes('Fé não substitui razão'), 'limite da fe no prompt');
 assert.ok(prompt.includes('ordem/correcao do pai > identidade Diamante Black'), 'precedencia escrita');
 assert.ok(prompt.indexOf('PACIENCIA') < prompt.indexOf('REGRAS DE CORRECAO'), 'traco antes das regras');
 console.log('OK 2 - prompt com personalidade, alma, paciencia e precedencia');
 
 assert.throws(
-  () => validarTracos(Array.from({ length: 16 }, (_, i) => ({ ...TRACOS[0], id: 't' + i }))),
+  () => validarTracos(Array.from({ length: 91 }, (_, i) => ({ ...TRACOS[0], id: 't' + i }))),
   /Teto de tracos ligados/
 );
 assert.throws(
@@ -97,6 +102,6 @@ assert.throws(
   /fora da faixa ativa/
 );
 assert.strictEqual(formatarTracos([{ ...TRACOS[0], estado: 'aposentado' }]), '');
-console.log('OK 3 - teto de 15 ligados, teto por traco e aposentado fora do prompt');
+console.log('OK 3 - teto de 90 ligados, teto por traco e aposentado fora do prompt');
 
 console.log('\nPROVA LOCAL DOS TRACOS: passou em tudo.');
