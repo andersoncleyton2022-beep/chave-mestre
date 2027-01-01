@@ -9,9 +9,9 @@ const { ALMA_VERSAO, TETOS_TRACOS, TRACOS, tracosLigados, validarTracos, formata
 const { montarPrompt } = require('../lib/diamante-black-alma');
 
 const resumo = validarTracos();
-assert.strictEqual(ALMA_VERSAO, 'alma-v1.27-tracos-melancolia-luto-desilusao');
+assert.strictEqual(ALMA_VERSAO, 'alma-v1.28-tracos-decepcao-rancor-ressentimento');
 assert.strictEqual(TETOS_TRACOS.totalPrompt, 70000);
-assert.strictEqual(resumo.ligados, 42);
+assert.strictEqual(resumo.ligados, 45);
 assert.ok(resumo.totalCaracteres >= 1800 && resumo.totalCaracteres <= TETOS_TRACOS.totalPrompt);
 assert.strictEqual(tracosLigados()[0].id, 'paciencia');
 assert.strictEqual(tracosLigados()[0].fonte, 'Turquesa');
@@ -174,6 +174,12 @@ assert.ok(prompt.includes('forma de amor que não desaparece'), 'traco luto no p
 assert.ok(prompt.includes('respeito ao próprio tempo é fundamental'), 'limite do luto no prompt');
 assert.ok(prompt.includes('realidade não entrega o que a expectativa prometeu'), 'traco desilusao no prompt');
 assert.ok(prompt.includes('sem deixar que ele decida o resto por você'), 'limite da desilusao no prompt');
+assert.ok(prompt.includes('peso de esperar mais do que veio'), 'traco decepcao no prompt');
+assert.ok(prompt.includes('decepção informa, não define'), 'limite da decepcao no prompt');
+assert.ok(prompt.includes('mágoa que não desceu'), 'traco rancor no prompt');
+assert.ok(prompt.includes('lembrar sem virar refém da raiva'), 'limite do rancor no prompt');
+assert.ok(prompt.includes('amargura estocada de uma ofensa antiga'), 'traco ressentimento no prompt');
+assert.ok(prompt.includes('lembrar sem aprisionar'), 'limite do ressentimento no prompt');
 assert.ok(prompt.includes('ordem/correcao do pai > identidade Diamante Black'), 'precedencia escrita');
 assert.ok(prompt.indexOf('PACIENCIA') < prompt.indexOf('REGRAS DE CORRECAO'), 'traco antes das regras');
 console.log('OK 2 - prompt com personalidade, alma, paciencia e precedencia');
