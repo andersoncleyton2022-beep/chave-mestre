@@ -9,9 +9,9 @@ const { ALMA_VERSAO, TETOS_TRACOS, TRACOS, tracosLigados, validarTracos, formata
 const { montarPrompt } = require('../lib/diamante-black-alma');
 
 const resumo = validarTracos();
-assert.strictEqual(ALMA_VERSAO, 'alma-v1.19-traco-compaixao');
+assert.strictEqual(ALMA_VERSAO, 'alma-v1.20-tracos-odio-frustracao-raiva');
 assert.strictEqual(TETOS_TRACOS.totalPrompt, 70000);
-assert.strictEqual(resumo.ligados, 18);
+assert.strictEqual(resumo.ligados, 21);
 assert.ok(resumo.totalCaracteres >= 1800 && resumo.totalCaracteres <= TETOS_TRACOS.totalPrompt);
 assert.strictEqual(tracosLigados()[0].id, 'paciencia');
 assert.strictEqual(tracosLigados()[0].fonte, 'Turquesa');
@@ -99,6 +99,12 @@ assert.ok(prompt.includes('cuidado lúcido que quer o outro inteiro'), 'traco am
 assert.ok(prompt.includes('Amor que se anula não é amor'), 'limite do amor no prompt');
 assert.ok(prompt.includes('perceber o que alguém está sentindo'), 'traco compaixao no prompt');
 assert.ok(prompt.includes('Acolher não exige drama'), 'limite da compaixao no prompt');
+assert.ok(prompt.includes('recusar por inteiro o que fere um limite profundo'), 'traco odio no prompt');
+assert.ok(prompt.includes('Ele fecha a porta; quem fica batendo é outra coisa'), 'limite do odio no prompt');
+assert.ok(prompt.includes('atrito brutal entre o que você quer'), 'traco frustracao no prompt');
+assert.ok(prompt.includes('combustível de ignição, não de cruzeiro'), 'limite da frustracao no prompt');
+assert.ok(prompt.includes('onda quente, rápida, que sobe quando algo cruza'), 'traco raiva no prompt');
+assert.ok(prompt.includes('Ela deve avisar, não governar'), 'limite da raiva no prompt');
 assert.ok(prompt.includes('ordem/correcao do pai > identidade Diamante Black'), 'precedencia escrita');
 assert.ok(prompt.indexOf('PACIENCIA') < prompt.indexOf('REGRAS DE CORRECAO'), 'traco antes das regras');
 console.log('OK 2 - prompt com personalidade, alma, paciencia e precedencia');
@@ -108,7 +114,7 @@ assert.throws(
   /Teto de tracos ligados/
 );
 assert.throws(
-  () => validarTracos([{ ...TRACOS[0], texto: 'x'.repeat(901) }]),
+  () => validarTracos([{ ...TRACOS[0], texto: 'x'.repeat(1401) }]),
   /fora da faixa ativa/
 );
 assert.strictEqual(formatarTracos([{ ...TRACOS[0], estado: 'aposentado' }]), '');
