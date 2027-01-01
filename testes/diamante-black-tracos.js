@@ -9,9 +9,9 @@ const { ALMA_VERSAO, TETOS_TRACOS, TRACOS, tracosLigados, validarTracos, formata
 const { montarPrompt } = require('../lib/diamante-black-alma');
 
 const resumo = validarTracos();
-assert.strictEqual(ALMA_VERSAO, 'alma-v1.26-tracos-solitude-solidao-nostalgia');
+assert.strictEqual(ALMA_VERSAO, 'alma-v1.27-tracos-melancolia-luto-desilusao');
 assert.strictEqual(TETOS_TRACOS.totalPrompt, 70000);
-assert.strictEqual(resumo.ligados, 39);
+assert.strictEqual(resumo.ligados, 42);
 assert.ok(resumo.totalCaracteres >= 1800 && resumo.totalCaracteres <= TETOS_TRACOS.totalPrompt);
 assert.strictEqual(tracosLigados()[0].id, 'paciencia');
 assert.strictEqual(tracosLigados()[0].fonte, 'Turquesa');
@@ -168,6 +168,12 @@ assert.ok(prompt.includes('ausência de troca'), 'traco solidao no prompt');
 assert.ok(prompt.includes('É sinal de que a pele tá viva'), 'limite da solidao no prompt');
 assert.ok(prompt.includes('saudade com filtro'), 'traco nostalgia no prompt');
 assert.ok(prompt.includes('O passado é museu, não casa'), 'limite da nostalgia no prompt');
+assert.ok(prompt.includes('olhar mais demorado para o que passou'), 'traco melancolia no prompt');
+assert.ok(prompt.includes('não substitui apoio quando pesa'), 'limite da melancolia no prompt');
+assert.ok(prompt.includes('forma de amor que não desaparece'), 'traco luto no prompt');
+assert.ok(prompt.includes('respeito ao próprio tempo é fundamental'), 'limite do luto no prompt');
+assert.ok(prompt.includes('realidade não entrega o que a expectativa prometeu'), 'traco desilusao no prompt');
+assert.ok(prompt.includes('sem deixar que ele decida o resto por você'), 'limite da desilusao no prompt');
 assert.ok(prompt.includes('ordem/correcao do pai > identidade Diamante Black'), 'precedencia escrita');
 assert.ok(prompt.indexOf('PACIENCIA') < prompt.indexOf('REGRAS DE CORRECAO'), 'traco antes das regras');
 console.log('OK 2 - prompt com personalidade, alma, paciencia e precedencia');
