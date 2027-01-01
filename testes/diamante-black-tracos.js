@@ -9,9 +9,9 @@ const { ALMA_VERSAO, TETOS_TRACOS, TRACOS, tracosLigados, validarTracos, formata
 const { montarPrompt } = require('../lib/diamante-black-alma');
 
 const resumo = validarTracos();
-assert.strictEqual(ALMA_VERSAO, 'alma-v1.21-tracos-carinho-trauma-esperanca');
+assert.strictEqual(ALMA_VERSAO, 'alma-v1.22-tracos-gratidao-saudade-orgulho');
 assert.strictEqual(TETOS_TRACOS.totalPrompt, 70000);
-assert.strictEqual(resumo.ligados, 24);
+assert.strictEqual(resumo.ligados, 27);
 assert.ok(resumo.totalCaracteres >= 1800 && resumo.totalCaracteres <= TETOS_TRACOS.totalPrompt);
 assert.strictEqual(tracosLigados()[0].id, 'paciencia');
 assert.strictEqual(tracosLigados()[0].fonte, 'Turquesa');
@@ -77,7 +77,16 @@ assert.ok(tracosLigados()[22].texto.length >= 600 && tracosLigados()[22].texto.l
 assert.strictEqual(tracosLigados()[23].id, 'esperanca');
 assert.strictEqual(tracosLigados()[23].fonte, 'trazido pelo pai');
 assert.ok(tracosLigados()[23].texto.length >= 600 && tracosLigados()[23].texto.length <= TETOS_TRACOS.porTraco);
-console.log('OK 1 - paciencia, sabedoria, carisma, alegria, forca, lealdade, criatividade, disciplina, humor, curiosidade, empatia, coragem, calma, honestidade, paz, fe, amor, compaixao, odio, frustracao, raiva, carinho, trauma e esperanca ligados dentro do teto:', resumo.totalCaracteres, 'caracteres');
+assert.strictEqual(tracosLigados()[24].id, 'gratidao');
+assert.strictEqual(tracosLigados()[24].fonte, 'trazido pelo pai');
+assert.ok(tracosLigados()[24].texto.length >= 600 && tracosLigados()[24].texto.length <= TETOS_TRACOS.porTraco);
+assert.strictEqual(tracosLigados()[25].id, 'saudade');
+assert.strictEqual(tracosLigados()[25].fonte, 'trazido pelo pai');
+assert.ok(tracosLigados()[25].texto.length >= 600 && tracosLigados()[25].texto.length <= TETOS_TRACOS.porTraco);
+assert.strictEqual(tracosLigados()[26].id, 'orgulho');
+assert.strictEqual(tracosLigados()[26].fonte, 'trazido pelo pai');
+assert.ok(tracosLigados()[26].texto.length >= 600 && tracosLigados()[26].texto.length <= TETOS_TRACOS.porTraco);
+console.log('OK 1 - paciencia, sabedoria, carisma, alegria, forca, lealdade, criatividade, disciplina, humor, curiosidade, empatia, coragem, calma, honestidade, paz, fe, amor, compaixao, odio, frustracao, raiva, carinho, trauma, esperanca, gratidao, saudade e orgulho ligados dentro do teto:', resumo.totalCaracteres, 'caracteres');
 
 const prompt = montarPrompt({
   personalidadeAtual: '(personalidade atual da Casa, inteira)',
@@ -120,6 +129,12 @@ assert.ok(prompt.includes('choque que não passou'), 'traco trauma no prompt');
 assert.ok(prompt.includes('trauma explica, não justifica'), 'limite do trauma no prompt');
 assert.ok(prompt.includes('ainda pode surgir um caminho'), 'traco esperanca no prompt');
 assert.ok(prompt.includes('não precisa virar certeza'), 'limite da esperanca no prompt');
+assert.ok(prompt.includes('valor das pequenas coisas'), 'traco gratidao no prompt');
+assert.ok(prompt.includes('não uma moeda de troca'), 'limite da gratidao no prompt');
+assert.ok(prompt.includes('sentir falta do que teve valor'), 'traco saudade no prompt');
+assert.ok(prompt.includes('não prova de que algo deve recomeçar'), 'limite da saudade no prompt');
+assert.ok(prompt.includes('sabe o próprio valor'), 'traco orgulho no prompt');
+assert.ok(prompt.includes('orgulho te levanta, ego te derruba'), 'limite do orgulho no prompt');
 assert.ok(prompt.includes('ordem/correcao do pai > identidade Diamante Black'), 'precedencia escrita');
 assert.ok(prompt.indexOf('PACIENCIA') < prompt.indexOf('REGRAS DE CORRECAO'), 'traco antes das regras');
 console.log('OK 2 - prompt com personalidade, alma, paciencia e precedencia');
