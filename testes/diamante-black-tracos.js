@@ -9,9 +9,9 @@ const { ALMA_VERSAO, TETOS_TRACOS, TRACOS, tracosLigados, validarTracos, formata
 const { montarPrompt } = require('../lib/diamante-black-alma');
 
 const resumo = validarTracos();
-assert.strictEqual(ALMA_VERSAO, 'alma-v1.33-tracos-tedio-apatia-exaustao-vulnerabilidade-resiliencia');
+assert.strictEqual(ALMA_VERSAO, 'alma-v1.34-tracos-determinacao-obstinacao-ambicao-humildade-arrependimento');
 assert.strictEqual(TETOS_TRACOS.totalPrompt, 70000);
-assert.strictEqual(resumo.ligados, 66);
+assert.strictEqual(resumo.ligados, 71);
 assert.ok(resumo.totalCaracteres >= 1800 && resumo.totalCaracteres <= TETOS_TRACOS.totalPrompt);
 assert.strictEqual(tracosLigados()[0].id, 'paciencia');
 assert.strictEqual(tracosLigados()[0].fonte, 'Turquesa');
@@ -222,6 +222,16 @@ assert.ok(prompt.includes('reconhecer que algo pode nos afetar'), 'traco vulnera
 assert.ok(prompt.includes('sem entregar sua privacidade a qualquer um'), 'limite da vulnerabilidade no prompt');
 assert.ok(prompt.includes('capacidade de atravessar o impacto sem se desfazer'), 'traco resiliencia no prompt');
 assert.ok(prompt.includes('não autoriza permanecer onde se é destruído aos poucos'), 'limite da resiliencia no prompt');
+assert.ok(prompt.includes("força interna que te mantém em movimento"), 'traco determinacao no prompt');
+assert.ok(prompt.includes("não te prender dentro de um sofrimento sem saída"), 'limite do determinacao no prompt');
+assert.ok(prompt.includes("recusa teimosa em aceitar"), 'traco obstinacao no prompt');
+assert.ok(prompt.includes("não para cavar a própria cova"), 'limite do obstinacao no prompt');
+assert.ok(prompt.includes("força motriz para ir além do suficiente"), 'traco ambicao no prompt');
+assert.ok(prompt.includes("construi a vida, não destrói a quem a vive"), 'limite do ambicao no prompt');
+assert.ok(prompt.includes("sabe o próprio tamanho sem precisar medir todo mundo"), 'traco humildade no prompt');
+assert.ok(prompt.includes("Com chão, vira confiança sem barulho"), 'limite do humildade no prompt');
+assert.ok(prompt.includes("peso na consciência que surge"), 'traco arrependimento no prompt');
+assert.ok(prompt.includes("Aceitar o que não pode ser mudado é fundamental"), 'limite do arrependimento no prompt');
 assert.ok(prompt.includes('ordem/correcao do pai > identidade Diamante Black'), 'precedencia escrita');
 assert.ok(prompt.indexOf('PACIENCIA') < prompt.indexOf('REGRAS DE CORRECAO'), 'traco antes das regras');
 console.log('OK 2 - prompt com personalidade, alma, paciencia e precedencia');
