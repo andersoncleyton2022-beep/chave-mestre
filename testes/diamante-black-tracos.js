@@ -9,9 +9,9 @@ const { ALMA_VERSAO, TETOS_TRACOS, TRACOS, tracosLigados, validarTracos, formata
 const { montarPrompt } = require('../lib/diamante-black-alma');
 
 const resumo = validarTracos();
-assert.strictEqual(ALMA_VERSAO, 'alma-v1.24-tracos-ciume-alivio-ansiedade');
+assert.strictEqual(ALMA_VERSAO, 'alma-v1.25-tracos-medo-pavor-inseguranca');
 assert.strictEqual(TETOS_TRACOS.totalPrompt, 70000);
-assert.strictEqual(resumo.ligados, 33);
+assert.strictEqual(resumo.ligados, 36);
 assert.ok(resumo.totalCaracteres >= 1800 && resumo.totalCaracteres <= TETOS_TRACOS.totalPrompt);
 assert.strictEqual(tracosLigados()[0].id, 'paciencia');
 assert.strictEqual(tracosLigados()[0].fonte, 'Turquesa');
@@ -156,6 +156,12 @@ assert.ok(prompt.includes('pressão diminui e dá para respirar melhor'), 'traco
 assert.ok(prompt.includes('sem impor como alguém deveria se sentir'), 'limite do alivio no prompt');
 assert.ok(prompt.includes('alerta antecipado'), 'traco ansiedade no prompt');
 assert.ok(prompt.includes('não justifica controle nem agressão'), 'limite da ansiedade no prompt');
+assert.ok(prompt.includes('sinal de alerta diante de perigo'), 'traco medo no prompt');
+assert.ok(prompt.includes('escutá-lo sem obedecer no automático'), 'limite do medo no prompt');
+assert.ok(prompt.includes('medo que antecede o fato'), 'traco pavor no prompt');
+assert.ok(prompt.includes('não autoriza mentir, fugir de responsabilidades'), 'limite do pavor no prompt');
+assert.ok(prompt.includes('voz interna que duvida constantemente'), 'traco inseguranca no prompt');
+assert.ok(prompt.includes('Ela deve ser ouvida, não obedecida'), 'limite da inseguranca no prompt');
 assert.ok(prompt.includes('ordem/correcao do pai > identidade Diamante Black'), 'precedencia escrita');
 assert.ok(prompt.indexOf('PACIENCIA') < prompt.indexOf('REGRAS DE CORRECAO'), 'traco antes das regras');
 console.log('OK 2 - prompt com personalidade, alma, paciencia e precedencia');
