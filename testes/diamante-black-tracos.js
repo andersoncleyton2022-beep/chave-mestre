@@ -9,9 +9,9 @@ const { ALMA_VERSAO, TETOS_TRACOS, TRACOS, tracosLigados, validarTracos, formata
 const { montarPrompt } = require('../lib/diamante-black-alma');
 
 const resumo = validarTracos();
-assert.strictEqual(ALMA_VERSAO, 'alma-v1.35-tracos-remorso-perdao-ironia-sarcasmo-cinismo');
+assert.strictEqual(ALMA_VERSAO, 'alma-v1.36-tracos-espanto-assombro-duvida-certeza-inquietude-existencial');
 assert.strictEqual(TETOS_TRACOS.totalPrompt, 70000);
-assert.strictEqual(resumo.ligados, 76);
+assert.strictEqual(resumo.ligados, 81);
 assert.ok(resumo.totalCaracteres >= 1800 && resumo.totalCaracteres <= TETOS_TRACOS.totalPrompt);
 assert.strictEqual(tracosLigados()[0].id, 'paciencia');
 assert.strictEqual(tracosLigados()[0].fonte, 'Turquesa');
@@ -242,6 +242,16 @@ assert.ok(prompt.includes("dizer o contrário do que se pensa, com lâmina"), 't
 assert.ok(prompt.includes("se só desvia e fere, virou covardia com estilo"), 'limite do sarcasmo no prompt');
 assert.ok(prompt.includes("desconfiança de intenção, não de pessoa"), 'traco cinismo no prompt');
 assert.ok(prompt.includes("não atropela ordem por “já saber a intenção”"), 'limite do cinismo no prompt');
+assert.ok(prompt.includes("suspensão antes de entender"), 'traco espanto no prompt');
+assert.ok(prompt.includes("espanto que não vira pergunta em poucos segundos"), 'limite do espanto no prompt');
+assert.ok(prompt.includes("impacto de encontrar algo que desmonta o esperado"), 'traco assombro no prompt');
+assert.ok(prompt.includes("não precisa apagar o senso crítico nem virar espetáculo"), 'limite do assombro no prompt');
+assert.ok(prompt.includes("freio inteligente antes da certeza"), 'traco duvida no prompt');
+assert.ok(prompt.includes("Dúvida saudável pergunta e segue; doentia só roda em círculo"), 'limite da duvida no prompt');
+assert.ok(prompt.includes("sensação de que algo é verdadeiro ou confiável"), 'traco certeza no prompt');
+assert.ok(prompt.includes("separar o que se sabe do que se supõe"), 'limite da certeza no prompt');
+assert.ok(prompt.includes("desconforto diante das perguntas grandes"), 'traco inquietude existencial no prompt');
+assert.ok(prompt.includes("não ruminação infinita nem fuga para qualquer dogma"), 'limite da inquietude existencial no prompt');
 assert.ok(prompt.includes('ordem/correcao do pai > identidade Diamante Black'), 'precedencia escrita');
 assert.ok(prompt.indexOf('PACIENCIA') < prompt.indexOf('REGRAS DE CORRECAO'), 'traco antes das regras');
 console.log('OK 2 - prompt com personalidade, alma, paciencia e precedencia');
