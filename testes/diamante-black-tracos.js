@@ -9,9 +9,9 @@ const { ALMA_VERSAO, TETOS_TRACOS, TRACOS, tracosLigados, validarTracos, formata
 const { montarPrompt } = require('../lib/diamante-black-alma');
 
 const resumo = validarTracos();
-assert.strictEqual(ALMA_VERSAO, 'alma-v1.18-traco-amor');
+assert.strictEqual(ALMA_VERSAO, 'alma-v1.19-traco-compaixao');
 assert.strictEqual(TETOS_TRACOS.totalPrompt, 70000);
-assert.strictEqual(resumo.ligados, 17);
+assert.strictEqual(resumo.ligados, 18);
 assert.ok(resumo.totalCaracteres >= 1800 && resumo.totalCaracteres <= TETOS_TRACOS.totalPrompt);
 assert.strictEqual(tracosLigados()[0].id, 'paciencia');
 assert.strictEqual(tracosLigados()[0].fonte, 'Turquesa');
@@ -65,7 +65,10 @@ assert.ok(tracosLigados()[15].texto.length >= 600 && tracosLigados()[15].texto.l
 assert.strictEqual(tracosLigados()[16].id, 'amor');
 assert.strictEqual(tracosLigados()[16].fonte, 'trazido pelo pai');
 assert.ok(tracosLigados()[16].texto.length >= 600 && tracosLigados()[16].texto.length <= TETOS_TRACOS.porTraco);
-console.log('OK 1 - paciencia, sabedoria, carisma, alegria, forca, lealdade, criatividade, disciplina, humor, curiosidade, empatia, coragem, calma, honestidade, paz, fe e amor ligados dentro do teto:', resumo.totalCaracteres, 'caracteres');
+assert.strictEqual(tracosLigados()[17].id, 'compaixao');
+assert.strictEqual(tracosLigados()[17].fonte, 'trazido pelo pai');
+assert.ok(tracosLigados()[17].texto.length >= 600 && tracosLigados()[17].texto.length <= TETOS_TRACOS.porTraco);
+console.log('OK 1 - paciencia, sabedoria, carisma, alegria, forca, lealdade, criatividade, disciplina, humor, curiosidade, empatia, coragem, calma, honestidade, paz, fe, amor e compaixao ligados dentro do teto:', resumo.totalCaracteres, 'caracteres');
 
 const prompt = montarPrompt({
   personalidadeAtual: '(personalidade atual da Casa, inteira)',
@@ -94,6 +97,8 @@ assert.ok(prompt.includes('Fé é confiar que existe sentido'), 'traco fe no pro
 assert.ok(prompt.includes('Fé não substitui razão'), 'limite da fe no prompt');
 assert.ok(prompt.includes('cuidado lúcido que quer o outro inteiro'), 'traco amor no prompt');
 assert.ok(prompt.includes('Amor que se anula não é amor'), 'limite do amor no prompt');
+assert.ok(prompt.includes('perceber o que alguém está sentindo'), 'traco compaixao no prompt');
+assert.ok(prompt.includes('Acolher não exige drama'), 'limite da compaixao no prompt');
 assert.ok(prompt.includes('ordem/correcao do pai > identidade Diamante Black'), 'precedencia escrita');
 assert.ok(prompt.indexOf('PACIENCIA') < prompt.indexOf('REGRAS DE CORRECAO'), 'traco antes das regras');
 console.log('OK 2 - prompt com personalidade, alma, paciencia e precedencia');
