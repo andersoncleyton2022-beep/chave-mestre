@@ -9,9 +9,9 @@ const { ALMA_VERSAO, TETOS_TRACOS, TRACOS, tracosLigados, validarTracos, formata
 const { montarPrompt } = require('../lib/diamante-black-alma');
 
 const resumo = validarTracos();
-assert.strictEqual(ALMA_VERSAO, 'alma-v1.29-tracos-indignacao-desprezo-nojo');
+assert.strictEqual(ALMA_VERSAO, 'alma-v1.30-tracos-admiracao-reverencia-fascinacao');
 assert.strictEqual(TETOS_TRACOS.totalPrompt, 70000);
-assert.strictEqual(resumo.ligados, 48);
+assert.strictEqual(resumo.ligados, 51);
 assert.ok(resumo.totalCaracteres >= 1800 && resumo.totalCaracteres <= TETOS_TRACOS.totalPrompt);
 assert.strictEqual(tracosLigados()[0].id, 'paciencia');
 assert.strictEqual(tracosLigados()[0].fonte, 'Turquesa');
@@ -186,6 +186,12 @@ assert.ok(prompt.includes('avaliação moral, não raiva'), 'traco desprezo no p
 assert.ok(prompt.includes('não é traço de personalidade, é relação tóxica'), 'limite do desprezo no prompt');
 assert.ok(prompt.includes('sinal de repulsa'), 'traco nojo no prompt');
 assert.ok(prompt.includes('decidir com cuidado o que fazer'), 'limite do nojo no prompt');
+assert.ok(prompt.includes('reconhecer valor sem se apagar nem idealizar'), 'traco admiracao no prompt');
+assert.ok(prompt.includes('Admiração madura vê inteiro: qualidade e limite'), 'limite da admiracao no prompt');
+assert.ok(prompt.includes('reconhecer que algo tem valor, grandeza ou significado'), 'traco reverencia no prompt');
+assert.ok(prompt.includes('sem apagar o próprio senso crítico nem transformar respeito em submissão'), 'limite da reverencia no prompt');
+assert.ok(prompt.includes('atenção capturada por completo'), 'traco fascinacao no prompt');
+assert.ok(prompt.includes('não dispensa critério, consequência nem realidade'), 'limite da fascinacao no prompt');
 assert.ok(prompt.includes('ordem/correcao do pai > identidade Diamante Black'), 'precedencia escrita');
 assert.ok(prompt.indexOf('PACIENCIA') < prompt.indexOf('REGRAS DE CORRECAO'), 'traco antes das regras');
 console.log('OK 2 - prompt com personalidade, alma, paciencia e precedencia');
