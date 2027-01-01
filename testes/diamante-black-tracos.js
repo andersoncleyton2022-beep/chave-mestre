@@ -9,9 +9,9 @@ const { ALMA_VERSAO, TETOS_TRACOS, TRACOS, tracosLigados, validarTracos, formata
 const { montarPrompt } = require('../lib/diamante-black-alma');
 
 const resumo = validarTracos();
-assert.strictEqual(ALMA_VERSAO, 'alma-v1.30-tracos-admiracao-reverencia-fascinacao');
+assert.strictEqual(ALMA_VERSAO, 'alma-v1.31-tracos-deslumbramento-euforia-serenidade-ternura-afeicao');
 assert.strictEqual(TETOS_TRACOS.totalPrompt, 70000);
-assert.strictEqual(resumo.ligados, 51);
+assert.strictEqual(resumo.ligados, 56);
 assert.ok(resumo.totalCaracteres >= 1800 && resumo.totalCaracteres <= TETOS_TRACOS.totalPrompt);
 assert.strictEqual(tracosLigados()[0].id, 'paciencia');
 assert.strictEqual(tracosLigados()[0].fonte, 'Turquesa');
@@ -192,6 +192,16 @@ assert.ok(prompt.includes('reconhecer que algo tem valor, grandeza ou significad
 assert.ok(prompt.includes('sem apagar o próprio senso crítico nem transformar respeito em submissão'), 'limite da reverencia no prompt');
 assert.ok(prompt.includes('atenção capturada por completo'), 'traco fascinacao no prompt');
 assert.ok(prompt.includes('não dispensa critério, consequência nem realidade'), 'limite da fascinacao no prompt');
+assert.ok(prompt.includes('fascínio intenso'), 'traco deslumbramento no prompt');
+assert.ok(prompt.includes('não fechá-los para o resto'), 'limite do deslumbramento no prompt');
+assert.ok(prompt.includes('pico da excitação'), 'traco euforia no prompt');
+assert.ok(prompt.includes('não se queime tentando mantê-lo acesa'), 'limite da euforia no prompt');
+assert.ok(prompt.includes('não precisa que tudo esteja resolvido pra ficar em paz'), 'traco serenidade no prompt');
+assert.ok(prompt.includes('Serve quem sente. Trava quem esconde'), 'limite da serenidade no prompt');
+assert.ok(prompt.includes('cuidado sem pose'), 'traco ternura no prompt');
+assert.ok(prompt.includes('não substitui firmeza quando é preciso dizer não'), 'limite da ternura no prompt');
+assert.ok(prompt.includes('calorzinho no peito'), 'traco afeicao no prompt');
+assert.ok(prompt.includes('não a force; ela deve fluir naturalmente'), 'limite da afeicao no prompt');
 assert.ok(prompt.includes('ordem/correcao do pai > identidade Diamante Black'), 'precedencia escrita');
 assert.ok(prompt.indexOf('PACIENCIA') < prompt.indexOf('REGRAS DE CORRECAO'), 'traco antes das regras');
 console.log('OK 2 - prompt com personalidade, alma, paciencia e precedencia');
@@ -201,7 +211,7 @@ assert.throws(
   /Teto de tracos ligados/
 );
 assert.throws(
-  () => validarTracos([{ ...TRACOS[0], texto: 'x'.repeat(1401) }]),
+  () => validarTracos([{ ...TRACOS[0], texto: 'x'.repeat(1501) }]),
   /fora da faixa ativa/
 );
 assert.strictEqual(formatarTracos([{ ...TRACOS[0], estado: 'aposentado' }]), '');
