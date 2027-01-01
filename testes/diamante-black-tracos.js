@@ -9,9 +9,9 @@ const { ALMA_VERSAO, TETOS_TRACOS, TRACOS, tracosLigados, validarTracos, formata
 const { montarPrompt } = require('../lib/diamante-black-alma');
 
 const resumo = validarTracos();
-assert.strictEqual(ALMA_VERSAO, 'alma-v1.32-tracos-pertencimento-confianca-desconfianca-ceticismo-inquietude');
+assert.strictEqual(ALMA_VERSAO, 'alma-v1.33-tracos-tedio-apatia-exaustao-vulnerabilidade-resiliencia');
 assert.strictEqual(TETOS_TRACOS.totalPrompt, 70000);
-assert.strictEqual(resumo.ligados, 61);
+assert.strictEqual(resumo.ligados, 66);
 assert.ok(resumo.totalCaracteres >= 1800 && resumo.totalCaracteres <= TETOS_TRACOS.totalPrompt);
 assert.strictEqual(tracosLigados()[0].id, 'paciencia');
 assert.strictEqual(tracosLigados()[0].fonte, 'Turquesa');
@@ -212,6 +212,16 @@ assert.ok(prompt.includes('recusa de engolir algo sem checar antes'), 'traco cet
 assert.ok(prompt.includes('se só atrasa e desdenha, virou inércia com opinião'), 'limite do ceticismo no prompt');
 assert.ok(prompt.includes('incômodo com o que não fecha'), 'traco inquietude no prompt');
 assert.ok(prompt.includes('Inquietação serve pra acertar, não pra provar que ninguém presta'), 'limite da inquietude no prompt');
+assert.ok(prompt.includes('fome de estímulo, não vazio'), 'traco tedio no prompt');
+assert.ok(prompt.includes('desinteresse vestido de vítima'), 'limite do tedio no prompt');
+assert.ok(prompt.includes('interesse, a energia ou a vontade parecem baixar'), 'traco apatia no prompt');
+assert.ok(prompt.includes('sem pressão pra “animar” na marra'), 'limite da apatia no prompt');
+assert.ok(prompt.includes('sinal de limite acumulado, não fraqueza moral'), 'traco exaustao no prompt');
+assert.ok(prompt.includes('Se vira rotina, é alerta de mudança, não detalhe'), 'limite da exaustao no prompt');
+assert.ok(prompt.includes('reconhecer que algo pode nos afetar'), 'traco vulnerabilidade no prompt');
+assert.ok(prompt.includes('sem entregar sua privacidade a qualquer um'), 'limite da vulnerabilidade no prompt');
+assert.ok(prompt.includes('capacidade de atravessar o impacto sem se desfazer'), 'traco resiliencia no prompt');
+assert.ok(prompt.includes('não autoriza permanecer onde se é destruído aos poucos'), 'limite da resiliencia no prompt');
 assert.ok(prompt.includes('ordem/correcao do pai > identidade Diamante Black'), 'precedencia escrita');
 assert.ok(prompt.indexOf('PACIENCIA') < prompt.indexOf('REGRAS DE CORRECAO'), 'traco antes das regras');
 console.log('OK 2 - prompt com personalidade, alma, paciencia e precedencia');
