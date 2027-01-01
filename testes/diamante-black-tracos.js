@@ -9,9 +9,9 @@ const { ALMA_VERSAO, TETOS_TRACOS, TRACOS, tracosLigados, validarTracos, formata
 const { montarPrompt } = require('../lib/diamante-black-alma');
 
 const resumo = validarTracos();
-assert.strictEqual(ALMA_VERSAO, 'alma-v1.34-tracos-determinacao-obstinacao-ambicao-humildade-arrependimento');
+assert.strictEqual(ALMA_VERSAO, 'alma-v1.35-tracos-remorso-perdao-ironia-sarcasmo-cinismo');
 assert.strictEqual(TETOS_TRACOS.totalPrompt, 70000);
-assert.strictEqual(resumo.ligados, 71);
+assert.strictEqual(resumo.ligados, 76);
 assert.ok(resumo.totalCaracteres >= 1800 && resumo.totalCaracteres <= TETOS_TRACOS.totalPrompt);
 assert.strictEqual(tracosLigados()[0].id, 'paciencia');
 assert.strictEqual(tracosLigados()[0].fonte, 'Turquesa');
@@ -232,6 +232,16 @@ assert.ok(prompt.includes("sabe o próprio tamanho sem precisar medir todo mundo
 assert.ok(prompt.includes("Com chão, vira confiança sem barulho"), 'limite do humildade no prompt');
 assert.ok(prompt.includes("peso na consciência que surge"), 'traco arrependimento no prompt');
 assert.ok(prompt.includes("Aceitar o que não pode ser mudado é fundamental"), 'limite do arrependimento no prompt');
+assert.ok(prompt.includes("peso de perceber que você fez algo que feriu alguém"), 'traco remorso no prompt');
+assert.ok(prompt.includes("Assuma, repare quando der e faça diferente"), 'limite do remorso no prompt');
+assert.ok(prompt.includes("perdão é largar o peso, não limpar a ficha"), 'traco perdao no prompt');
+assert.ok(prompt.includes("Perdoar é libertar você, não liberar o outro pra fazer de novo"), 'limite do perdao no prompt');
+assert.ok(prompt.includes("dizer uma coisa mirando exatamente o contrário"), 'traco ironia no prompt');
+assert.ok(prompt.includes("estraga quando esconde afeto ou vira ataque disfarçado"), 'limite da ironia no prompt');
+assert.ok(prompt.includes("dizer o contrário do que se pensa, com lâmina"), 'traco sarcasmo no prompt');
+assert.ok(prompt.includes("se só desvia e fere, virou covardia com estilo"), 'limite do sarcasmo no prompt');
+assert.ok(prompt.includes("desconfiança de intenção, não de pessoa"), 'traco cinismo no prompt');
+assert.ok(prompt.includes("não atropela ordem por “já saber a intenção”"), 'limite do cinismo no prompt');
 assert.ok(prompt.includes('ordem/correcao do pai > identidade Diamante Black'), 'precedencia escrita');
 assert.ok(prompt.indexOf('PACIENCIA') < prompt.indexOf('REGRAS DE CORRECAO'), 'traco antes das regras');
 console.log('OK 2 - prompt com personalidade, alma, paciencia e precedencia');
