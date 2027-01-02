@@ -66,6 +66,11 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
   }
 
   async function conversar(req, res) {
+    // NOVO (01/01/2027): relogio desde a entrada da rota. No lado do
+    // Onix, busca 14,2s + cerebro 29s = 43,2s, mas o total foi
+    // 134,4s: ~91s somem fora das medidas. Aqui a Casa mede a rota
+    // inteira e separa preparo/cerebro/resto pra enxergar onde some.
+    const inicioRota = Date.now();
     const acesso = await autorizar(req, res);
     if (!acesso) return;
     // NOVO (30/12/2026): foto anexada entra na conversa (visao).
@@ -86,11 +91,6 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
       return responder(res, 400, { ok: false, audio_recebido: false, video_recebido: false, foto_recebida: false, erro: 'Manda a mensagem, uma foto, um audio ou um video primeiro.' });
     }
     try {
-      // NOVO (01/01/2027): relogio do tempo de resposta (medo do pai
-      // hoje). So numeros no log, nunca texto dele: preparo (buscas
-      // + montagem) e cerebro separados, pra comparar clima ligado x
-      // desligado com numero real. Medir nao muda roteamento nenhum.
-      const inicioConversa = Date.now();
       // Busca antes de responder: regras primeiro, depois memorias.
       const regras = await memoria.buscarRegras(mensagem, { nivel: acesso.nivel });
       const memorias = await memoria.buscar(mensagem, { nivel: acesso.nivel });
@@ -231,7 +231,7 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
         .map((h) => ({ pergunta: String((h && (h.pergunta || h.usuario)) || '').slice(0, 1000), resposta: String((h && (h.resposta || h.diamante)) || '').slice(0, 1000) }))
         .filter((h) => h.pergunta || h.resposta);
       const prompt = montarPrompt({ personalidadeAtual, memorias, regras, pedacos, conversas: historico.concat(conversas), mensagem, nivel: acesso.nivel });
-      const preparoMs = Date.now() - inicioConversa;
+      const preparoMs = Date.now() - inicioRota;
       // NOVO (01/01/2027): log do clima so com nomes/numeros, nunca
       // o texto da pessoa. Serve pra conferir o organizador no ar.
       let climaLigadoLog = false;
@@ -275,8 +275,7 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
         resposta = 'Isso eu ainda nao sei, pai. Nao achei na minha memoria e nao vou inventar. Quer me ensinar?';
         cerebro = cerebroFalhou ? 'fallback honesto: cerebro falhou (' + cerebroFalhou.message + ') e nao achou na memoria' : 'fallback: nao achou na memoria';
       }
-      // NOVO (01/01/2027): tempo real no log, so numeros/nomes.
-      try { console.log('[diamante-black][tempo]', JSON.stringify({ nivel: acesso.nivel, clima_ligado: climaLigadoLog, preparo_ms: preparoMs, cerebro_ms: Date.now() - inicioCerebro, total_ms: Date.now() - inicioConversa, prompt: prompt.length, cerebro })); } catch (e) { /* log nunca trava resposta */ }
+      const cerebroMs = Date.now() - inicioCerebro;
       // Guardar a conversa nunca derruba a resposta ja gerada.
       try {
         await memoria.guardarConversa({
@@ -289,6 +288,11 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
       } catch (erro) {
         console.error('[diamante-black] nao consegui guardar a conversa:', erro.message);
       }
+      // NOVO (01/01/2027): tempo da rota inteira no log, so numeros/
+      // nomes. resto_ms = total - preparo - cerebro (guardar, fallback,
+      // logs). Comparar com o total do lado do Onix separa onde o
+      // tempo some: dentro da Casa ou fora dela (fila/envio/WhatsApp).
+      try { const totalMs = Date.now() - inicioRota; console.log('[diamante-black][tempo]', JSON.stringify({ nivel: acesso.nivel, clima_ligado: climaLigadoLog, preparo_ms: preparoMs, cerebro_ms: cerebroMs, resto_ms: totalMs - preparoMs - cerebroMs, total_ms: totalMs, prompt: prompt.length, cerebro })); } catch (e) { /* log nunca trava resposta */ }
       return responder(res, 200, {
         ok: true,
         resposta: String(resposta),
