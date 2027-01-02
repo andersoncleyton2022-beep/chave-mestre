@@ -20,6 +20,10 @@ const { montarPrompt } = require('../lib/diamante-black-alma');
 // NOVO (01/01/2027): organizador de clima da alma (arquivo novo, ponte).
 // So da pista de tom; nenhum traco sai. Nasce desligado: ALMA_CLIMA=sim liga.
 const { analisarClima } = require('../lib/diamante-black-alma-clima');
+// NOVO (02/01/2027, pode do pai): preparo em paralelo (arquivo novo,
+// ponte). Buscas independentes juntas; prompt e alma iguais.
+// PREPARO_PARALELO=nao no Render volta pra fila antiga.
+const { prepararBuscas, medirEtapa } = require('../lib/diamante-black-preparo');
 const { extrairTexto, extrairTextoDeBuffer, TETOS_ALIMENTAR } = require('../lib/diamante-black-alimentar');
 // NOVO (30/12/2026): envio em fatias para disco temporario.
 const fs = require('fs');
@@ -91,24 +95,19 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
       return responder(res, 400, { ok: false, audio_recebido: false, video_recebido: false, foto_recebida: false, erro: 'Manda a mensagem, uma foto, um audio ou um video primeiro.' });
     }
     try {
-      // Busca antes de responder: regras primeiro, depois memorias.
-      const regras = await memoria.buscarRegras(mensagem, { nivel: acesso.nivel });
-      const memorias = await memoria.buscar(mensagem, { nivel: acesso.nivel });
-      // NOVO Fase 3: RAG no conteudo grande e nos dialogos anteriores.
-      const pedacosCasa = memoria.buscarPedacos ? await memoria.buscarPedacos(mensagem, { nivel: acesso.nivel }) : [];
-      // NOVO (30/12/2026): busca conjunta — pergunta tambem a casa
-      // do Onix e junta com origem marcada. Falha la nao derruba
-      // a resposta daqui; vai dita em busca_conjunta, sem fingir.
-      let buscaConjunta = { estado: 'desligada', pedacos_onix: 0 };
-      let pedacosOnix = [];
-      if (typeof buscarOnix === 'function') {
-        try {
-          const rOnix = await buscarOnix(mensagem, { nivel: acesso.nivel });
-          pedacosOnix = (rOnix && rOnix.pedacos) || [];
-          if (rOnix && Array.isArray(rOnix.regras)) regras.push(...rOnix.regras);
-          buscaConjunta = { estado: (rOnix && rOnix.estado) || 'falhou', pedacos_onix: pedacosOnix.length, erro: (rOnix && rOnix.erro) || null };
-        } catch (erro) { buscaConjunta = { estado: 'falhou', pedacos_onix: 0, erro: erro.message }; }
-      }
+      // NOVO (02/01/2027): preparo em paralelo — regras, memorias,
+      // pedacos (RAG), busca conjunta do Onix e conversas disparam
+      // juntos (lib/diamante-black-preparo.js). O que volta e o
+      // mesmo de antes, na mesma ordem; so muda quando cada busca
+      // roda. Falha de uma nao derruba as outras nem a resposta.
+      const preparo = await prepararBuscas({ memoria, buscarOnix, mensagem, nivel: acesso.nivel });
+      const regras = preparo.regras;
+      const memorias = preparo.memorias;
+      const pedacosCasa = preparo.pedacosCasa;
+      const pedacosOnix = preparo.pedacosOnix;
+      const buscaConjunta = preparo.buscaConjunta;
+      const temposPreparo = preparo.tempos;
+      const falhasPreparo = preparo.falhas;
       // NOVO (30/12/2026, passo 3 do Onix): trechos que o chat da
       // casa do Onix manda junto (contexto_onix) entram como pedaco
       // com origem onix, teto 6 trechos de 2000 caracteres. A Casa
@@ -123,11 +122,15 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
       const vistos = new Set();
       const pedacos = pedacosCasa.map((x) => ({ ...x, casa_origem: x.casa_origem || 'turquesa' })).concat(pedacosOnix, pedacosContexto)
         .filter((x) => { const chave = String(x.texto || '').trim().toLowerCase(); if (!chave || vistos.has(chave)) return false; vistos.add(chave); return true; });
-      const conversas = memoria.buscarConversas ? await memoria.buscarConversas(mensagem, { nivel: acesso.nivel }) : [];
+      const conversas = preparo.conversas; // NOVO (02/01/2027): veio do preparo em paralelo
       // NOVO Fase 3: aprendizado pela conversa, so quando o pai manda
       // explicito (guarda isso/aprende/lembra que/corrige/o certo e).
       // Nada de adivinhar fato no meio do papo.
       let aprendizado = null;
+      // Aprendizado fica sequencial depois das buscas, como antes:
+      // e escrita (ensinar/corrigir), nao entra na corrida das
+      // leituras pra nao mudar o que a busca enxerga.
+      const inicioAprendizado = Date.now();
       if (acesso.nivel === 'so_pai') {
         const textoMsg = String(mensagem).trim();
         const ensina = textoMsg.match(/^(?:guarda isso|aprende(?: isso)?|lembra que|anota(?: ai)?)\s*[:,-]?\s+(.+)$/is);
@@ -142,6 +145,7 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
           }
         } catch (erro) { aprendizado = { tipo: 'falhou', erro: erro.message }; }
       }
+      temposPreparo.aprendizado_ms = Date.now() - inicioAprendizado;
       // NOVO (30/12/2026): contagem de livros/documentos. Antes ele
       // nao sabia contar: busca por palavra nao acha inventario.
       // Pergunta de contagem busca as fichas dos dois armarios e
@@ -165,13 +169,18 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
           if (/\bregras?\b|detalhe dos projetos/.test(alvo)) return false;
           return ehLivro(d);
         };
-        let docsCasa = [];
-        try { docsCasa = memoria.listarDocumentos ? await memoria.listarDocumentos({ nivel: acesso.nivel, limite: 200 }) : []; } catch (e) { docsCasa = []; }
-        let docsOnix = []; let estadoOnixDocs = 'desligada';
-        if (typeof listarDocumentosOnix === 'function') {
-          try { const r = await listarDocumentosOnix({ nivel: acesso.nivel }); docsOnix = (r && r.documentos) || []; estadoOnixDocs = (r && r.estado) || 'falhou'; }
-          catch (e) { estadoOnixDocs = 'falhou'; }
-        }
+        // NOVO (02/01/2027): fichas dos dois armarios em paralelo,
+        // medidas como etapa do preparo. Falha de um lado nao
+        // derruba o outro; estado honesto igual a antes.
+        const [docsCasa, docsOnixInfo] = await Promise.all([
+          medirEtapa('inventario_casa', temposPreparo, falhasPreparo, [], () => (memoria.listarDocumentos ? memoria.listarDocumentos({ nivel: acesso.nivel, limite: 200 }) : [])),
+          medirEtapa('inventario_onix', temposPreparo, falhasPreparo, { documentos: [], estado: 'falhou' }, async () => {
+            if (typeof listarDocumentosOnix !== 'function') return { documentos: [], estado: 'desligada' };
+            const r = await listarDocumentosOnix({ nivel: acesso.nivel });
+            return { documentos: (r && r.documentos) || [], estado: (r && r.estado) || 'falhou' };
+          }),
+        ]);
+        const docsOnix = docsOnixInfo.documentos; const estadoOnixDocs = docsOnixInfo.estado;
         const fichasBrutas = docsCasa.map((d) => ({ titulo: d.titulo, formato: d.formato || '', fonte: d.fonte || '', etiquetas: d.etiquetas || [], casa_origem: 'turquesa', livro: ehLivroCerto(d) }))
           .concat(docsOnix.map((d) => ({ titulo: d.titulo, formato: d.formato || '', fonte: d.fonte || '', etiquetas: d.etiquetas || [], casa_origem: 'onix', livro: ehLivroCerto(d) })));
         // NOVO (30/12/2026): um so na visao dele — mesmo titulo nos
@@ -212,7 +221,9 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
       // entra como memoria da conversa; sem resultado, honesto.
       let pesquisa = { estado: 'nao-pedida', fontes: [] };
       if (!respostaDiretaInventario && typeof buscarInternet === 'function') {
-        pesquisa = await pesquisarNaInternet(mensagem, { buscar: buscarInternet });
+        // Pesquisa fica sequencial: so roda se nao for contagem
+        // direta (dependencia real). Medida como etapa do preparo.
+        pesquisa = await medirEtapa('pesquisa', temposPreparo, falhasPreparo, { estado: 'falhou', fontes: [] }, () => pesquisarNaInternet(mensagem, { buscar: buscarInternet }));
         if (pesquisa.estado === 'ok' && pesquisa.fontes.length) {
           memorias.push({ _id: 'pesquisa-internet', titulo: 'Pesquisa na internet agora', fonte: 'busca da Casa (' + (pesquisa.alias || 'busca') + ')',
             data: new Date().toISOString().slice(0, 10), nivel: acesso.nivel,
@@ -292,7 +303,11 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
       // nomes. resto_ms = total - preparo - cerebro (guardar, fallback,
       // logs). Comparar com o total do lado do Onix separa onde o
       // tempo some: dentro da Casa ou fora dela (fila/envio/WhatsApp).
-      try { const totalMs = Date.now() - inicioRota; console.log('[diamante-black][tempo]', JSON.stringify({ nivel: acesso.nivel, clima_ligado: climaLigadoLog, preparo_ms: preparoMs, cerebro_ms: cerebroMs, resto_ms: totalMs - preparoMs - cerebroMs, total_ms: totalMs, prompt: prompt.length, cerebro })); } catch (e) { /* log nunca trava resposta */ }
+      // NOVO (02/01/2027): tempos por etapa do preparo (regras_ms,
+      // memorias_ms, pedacos_ms, conjunta_ms, conversas_ms e, quando
+      // houver, aprendizado/inventario/pesquisa) + nomes das etapas
+      // que falharam. So numeros/nomes, nunca texto da pessoa.
+      try { const totalMs = Date.now() - inicioRota; console.log('[diamante-black][tempo]', JSON.stringify({ nivel: acesso.nivel, clima_ligado: climaLigadoLog, preparo_ms: preparoMs, ...temposPreparo, preparo_falhas: falhasPreparo.map((f) => f.etapa), cerebro_ms: cerebroMs, resto_ms: totalMs - preparoMs - cerebroMs, total_ms: totalMs, prompt: prompt.length, cerebro })); } catch (e) { /* log nunca trava resposta */ }
       return responder(res, 200, {
         ok: true,
         resposta: String(resposta),
@@ -300,6 +315,7 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
         memorias_usadas: memorias.map((m) => ({ id: m._id, titulo: m.titulo, fonte: m.fonte, data: m.data })),
         pedacos_usados: pedacos.map((x) => ({ id: x._id, titulo: x.titulo, ordem: x.ordem, fonte: x.fonte, data: x.data, casa_origem: x.casa_origem || 'turquesa' })),
         busca_conjunta: buscaConjunta,
+        preparo_falhas: falhasPreparo, // NOVO (02/01/2027): etapa que falhou vai dita, sem fingir
         pesquisa: { estado: pesquisa.estado, consulta: pesquisa.consulta || null, fontes: pesquisa.fontes || [] },
         // NOVO (31/12/2026): foto_recebida so true se viu de verdade.
         foto_recebida: fotoVista,
