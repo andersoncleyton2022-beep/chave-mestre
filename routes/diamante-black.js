@@ -17,6 +17,9 @@
 //   ligado            -> liga/desliga do modo Diamante Black (padrao: true)
 
 const { montarPrompt } = require('../lib/diamante-black-alma');
+// NOVO (01/01/2027): organizador de clima da alma (arquivo novo, ponte).
+// So da pista de tom; nenhum traco sai. Nasce desligado: ALMA_CLIMA=sim liga.
+const { analisarClima } = require('../lib/diamante-black-alma-clima');
 const { extrairTexto, extrairTextoDeBuffer, TETOS_ALIMENTAR } = require('../lib/diamante-black-alimentar');
 // NOVO (30/12/2026): envio em fatias para disco temporario.
 const fs = require('fs');
@@ -83,6 +86,11 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
       return responder(res, 400, { ok: false, audio_recebido: false, video_recebido: false, foto_recebida: false, erro: 'Manda a mensagem, uma foto, um audio ou um video primeiro.' });
     }
     try {
+      // NOVO (01/01/2027): relogio do tempo de resposta (medo do pai
+      // hoje). So numeros no log, nunca texto dele: preparo (buscas
+      // + montagem) e cerebro separados, pra comparar clima ligado x
+      // desligado com numero real. Medir nao muda roteamento nenhum.
+      const inicioConversa = Date.now();
       // Busca antes de responder: regras primeiro, depois memorias.
       const regras = await memoria.buscarRegras(mensagem, { nivel: acesso.nivel });
       const memorias = await memoria.buscar(mensagem, { nivel: acesso.nivel });
@@ -222,7 +230,13 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
       const historico = (Array.isArray(historicoBruto) ? historicoBruto : []).slice(-10)
         .map((h) => ({ pergunta: String((h && (h.pergunta || h.usuario)) || '').slice(0, 1000), resposta: String((h && (h.resposta || h.diamante)) || '').slice(0, 1000) }))
         .filter((h) => h.pergunta || h.resposta);
-      const prompt = montarPrompt({ personalidadeAtual, memorias, regras, pedacos, conversas: historico.concat(conversas) });
+      const prompt = montarPrompt({ personalidadeAtual, memorias, regras, pedacos, conversas: historico.concat(conversas), mensagem, nivel: acesso.nivel });
+      const preparoMs = Date.now() - inicioConversa;
+      // NOVO (01/01/2027): log do clima so com nomes/numeros, nunca
+      // o texto da pessoa. Serve pra conferir o organizador no ar.
+      let climaLigadoLog = false;
+      try { const c = analisarClima({ mensagem, nivel: acesso.nivel }); climaLigadoLog = c.ligado; console.log('[diamante-black][clima]', JSON.stringify({ nivel: acesso.nivel, ligado: c.ligado, climas: c.climas, acesos: c.acesos, quietos: c.quietos, bloco: c.tamanho, prompt: prompt.length })); } catch (e) { /* log nunca trava resposta */ }
+      const inicioCerebro = Date.now();
       let resposta;
       let cerebro = 'nenhum';
       let audioOuvido = false; // NOVO 31/12: so true com resposta real do cerebro ouvindo
@@ -261,6 +275,8 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
         resposta = 'Isso eu ainda nao sei, pai. Nao achei na minha memoria e nao vou inventar. Quer me ensinar?';
         cerebro = cerebroFalhou ? 'fallback honesto: cerebro falhou (' + cerebroFalhou.message + ') e nao achou na memoria' : 'fallback: nao achou na memoria';
       }
+      // NOVO (01/01/2027): tempo real no log, so numeros/nomes.
+      try { console.log('[diamante-black][tempo]', JSON.stringify({ nivel: acesso.nivel, clima_ligado: climaLigadoLog, preparo_ms: preparoMs, cerebro_ms: Date.now() - inicioCerebro, total_ms: Date.now() - inicioConversa, prompt: prompt.length, cerebro })); } catch (e) { /* log nunca trava resposta */ }
       // Guardar a conversa nunca derruba a resposta ja gerada.
       try {
         await memoria.guardarConversa({
