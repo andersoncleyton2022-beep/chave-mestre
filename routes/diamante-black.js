@@ -307,7 +307,11 @@ function criarHandlers({ memoria, verificarChave, chamarCerebro, personalidadeAt
       // memorias_ms, pedacos_ms, conjunta_ms, conversas_ms e, quando
       // houver, aprendizado/inventario/pesquisa) + nomes das etapas
       // que falharam. So numeros/nomes, nunca texto da pessoa.
-      try { const totalMs = Date.now() - inicioRota; console.log('[diamante-black][tempo]', JSON.stringify({ nivel: acesso.nivel, clima_ligado: climaLigadoLog, preparo_ms: preparoMs, ...temposPreparo, preparo_falhas: falhasPreparo.map((f) => f.etapa), cerebro_ms: cerebroMs, resto_ms: totalMs - preparoMs - cerebroMs, total_ms: totalMs, prompt: prompt.length, cerebro })); } catch (e) { /* log nunca trava resposta */ }
+      // NOVO (02/01/2027, teto 5s): estado da conjunta no log
+      // (ok/falhou/timeout/desligada/sem-configuracao) + quantos
+      // pedacos/regras voltaram, pra contar quantas vezes ela volta
+      // vazia sem chutar pelo tempo.
+      try { const totalMs = Date.now() - inicioRota; console.log('[diamante-black][tempo]', JSON.stringify({ nivel: acesso.nivel, clima_ligado: climaLigadoLog, preparo_ms: preparoMs, ...temposPreparo, conjunta_estado: (buscaConjunta && buscaConjunta.motivo === 'timeout') ? 'timeout' : ((buscaConjunta && buscaConjunta.estado) || 'falhou'), conjunta_pedacos: (buscaConjunta && buscaConjunta.pedacos_onix) || 0, conjunta_regras: (buscaConjunta && buscaConjunta.regras_onix) || 0, preparo_falhas: falhasPreparo.map((f) => f.etapa), cerebro_ms: cerebroMs, resto_ms: totalMs - preparoMs - cerebroMs, total_ms: totalMs, prompt: prompt.length, cerebro })); } catch (e) { /* log nunca trava resposta */ }
       return responder(res, 200, {
         ok: true,
         resposta: String(resposta),
